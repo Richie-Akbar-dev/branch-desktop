@@ -83,10 +83,92 @@ tidak mungkin ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
 
 ---
 
+## Mendorong ke GitHub
+
+Repositori lokal sudah disiapkan dan sudah punya satu commit. Yang tersisa hanya
+membuat repositori **privat** di GitHub dan mendorongnya.
+
+### Cara cepat — pakai skrip
+
+Pasang GitHub CLI sekali saja:
+
+```powershell
+winget install GitHub.cli
+gh auth login          # pilih: GitHub.com -> HTTPS -> Login with a web browser
+```
+
+Lalu, dari dalam folder `branch-desktop`:
+
+```powershell
+.\push-to-github.ps1
+```
+
+Skrip itu membuat repositori **privat**, mendorong seluruh proyek, menambahkan
+label, lalu mencetak alamatnya. Aman dijalankan berkali-kali — kalau repositorinya
+sudah ada, dia hanya mendorong commit terbaru.
+
+Untuk macOS, Linux, WSL, atau Git Bash, gunakan `push-to-github.sh`.
+
+### Cara manual — tanpa GitHub CLI
+
+Empat perintah, tidak perlu memasang apa pun.
+
+**1.** Buka <https://github.com/new>, isi:
+
+| Kolom | Isi |
+|---|---|
+| Repository name | `branch-desktop` |
+| Description | `Local-first idea-mapping desktop app. Every branch carries its own explanation. Tauri + React + TypeScript + SQLite.` |
+| Visibility | **Private** |
+| Initialize this repository with | **kosongkan semuanya** |
+
+Bagian "Initialize" harus dibiarkan kosong. Kalau kamu centang "Add a README",
+GitHub akan membuat commit yang tidak ada di laptopmu, dan push pertamamu akan
+ditolak.
+
+**2.** Sambungkan dan dorong:
+
+```powershell
+cd branch-desktop
+git remote add origin https://github.com/NAMA-AKUN/branch-desktop.git
+git branch -M main
+git push -u origin main
+```
+
+Ganti `NAMA-AKUN` dengan nama akun GitHub-mu. Saat diminta masuk, Windows akan
+membuka jendela browser untuk login — itu Git Credential Manager, dan setelah
+sekali kamu tidak akan diminta lagi.
+
+**3.** Ganti nama penulis commit kalau perlu. Commit pertama dibuat dengan
+identitas sementara:
+
+```powershell
+git config --global user.name "Nama Kamu"
+git config --global user.email "email@kamu.com"
+git commit --amend --reset-author --no-edit
+git push --force-with-lease
+```
+
+### Repositori selalu privat
+
+Kedua jalur di atas menghasilkan repositori privat. Untuk memastikannya, buka
+`https://github.com/NAMA-AKUN/branch-desktop` dan periksa label **Private** di
+sebelah judul. Kalau ternyata tertulis "Public", ubah lewat
+**Settings → Danger Zone → Change repository visibility → Make private**.
+
+`--force-with-lease` dipakai, bukan `--force`, di mana pun di dokumen ini. Bedanya
+penting: kalau ada perubahan yang belum kamu lihat di server, `--force-with-lease`
+akan menolak dan memberitahumu, sedangkan `--force` akan menghapusnya diam-diam.
+
+---
+
 ## Struktur proyek
 
 ```
 branch-desktop/
+├─ push-to-github.ps1            buat repo privat + dorong (Windows)
+├─ push-to-github.sh             versi macOS/Linux/WSL
+├─ CHANGELOG.md
 ├─ src/                          bagian tampilan (TypeScript + React)
 │  ├─ App.tsx                    kerangka UI: sidebar, outline, panel penjelasan
 │  ├─ components/BranchTree.tsx  outline yang bisa dibuka-tutup
