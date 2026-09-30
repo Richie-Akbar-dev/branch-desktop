@@ -82,8 +82,19 @@ if ([string]::IsNullOrWhiteSpace($Username)) {
 Tulis "  [3/5] masuk sebagai: $Username" "Green"
 
 # ------------------------------------------------- 4. Pastikan repo git siap
-if (-not (Test-Path ".git")) {
-    Tulis "  [4/5] belum ada repositori git — menyiapkan sekarang" "Yellow"
+# Folder .git saja tidak cukup sebagai bukti: kalau isinya rusak atau sebagian
+# hilang, git akan gagal di langkah berikutnya dengan pesan yang membingungkan.
+# Jadi kita tanyakan langsung ke git apakah dia mengenali folder ini.
+git rev-parse --git-dir 2>$null | Out-Null
+$repoSehat = ($LASTEXITCODE -eq 0) -and (Test-Path ".git")
+
+if (-not $repoSehat) {
+    if (Test-Path ".git") {
+        Tulis "  [4/5] folder .git ada tapi tidak bisa dibaca — membuat ulang" "Yellow"
+        Remove-Item -Recurse -Force ".git"
+    } else {
+        Tulis "  [4/5] belum ada repositori git — menyiapkan sekarang" "Yellow"
+    } "Yellow"
 
     $namaGit  = git config --global user.name
     $emailGit = git config --global user.email

@@ -72,8 +72,22 @@ fi
 hijau "  [3/5] masuk sebagai: $USERNAME"
 
 # -------------------------------------------- 4. Pastikan repositori git siap
-if [ ! -d .git ]; then
-  kuning "  [4/5] belum ada repositori git — menyiapkan sekarang"
+# Folder .git saja tidak cukup sebagai bukti: kalau isinya rusak atau sebagian
+# hilang, git akan gagal di langkah berikutnya dengan pesan yang membingungkan.
+# Jadi kita tanyakan langsung ke git apakah dia mengenali folder ini.
+if git rev-parse --git-dir >/dev/null 2>&1 && [ -d .git ]; then
+  REPO_SEHAT=1
+else
+  REPO_SEHAT=0
+fi
+
+if [ "$REPO_SEHAT" -eq 0 ]; then
+  if [ -d .git ]; then
+    kuning "  [4/5] folder .git ada tapi tidak bisa dibaca — membuat ulang"
+    rm -rf .git
+  else
+    kuning "  [4/5] belum ada repositori git — menyiapkan sekarang"
+  fi
 
   if [ -z "$(git config --global user.name || true)" ] || [ -z "$(git config --global user.email || true)" ]; then
     gagal "git belum tahu siapa kamu.
