@@ -1,0 +1,511 @@
+/* Tampilan dasar yang tenang. Tailwind belum dipasang — kerangka ini sengaja
+   tanpa build step tambahan supaya mudah dibaca dan diubah. */
+
+:root {
+  --bg: #faf9f7;
+  --panel: #ffffff;
+  --ink: #23211e;
+  --muted: #8a857e;
+  --line: #e7e3dc;
+  --accent: #c98a5b;
+  --accent-soft: #f6ece3;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 6px 12px;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: #d6d0c6;
+  background: #fbfaf8;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  width: 100%;
+}
+
+input:focus,
+textarea:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ boot */
+
+.boot {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.boot h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.boot-error {
+  padding: 32px;
+}
+
+.boot-error pre {
+  max-width: 640px;
+  text-align: left;
+  white-space: pre-wrap;
+  background: #fff5f5;
+  border: 1px solid #f0c9c9;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 13px;
+  color: #8b2f2f;
+}
+
+/* ----------------------------------------------------------------- shell */
+
+.shell {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 264px 1fr;
+}
+
+.sidebar {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.brand {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding: 4px 6px;
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.nav.active {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.primary {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+  padding: 8px 12px;
+}
+
+.primary:hover:not(:disabled) {
+  background: #3a3733;
+  border-color: #3a3733;
+}
+
+.map-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.map {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map.active {
+  background: #f2efea;
+  font-weight: 600;
+}
+
+.map-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  flex-shrink: 0;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px 6px;
+}
+
+/* ------------------------------------------------------------- workspace */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.placeholder {
+  margin: auto;
+  text-align: center;
+  color: var(--muted);
+  max-width: 380px;
+}
+
+.placeholder h2 {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.workspace-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.map-heading {
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 4px 6px;
+}
+
+.head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(320px, 44%) 1fr;
+  overflow: hidden;
+}
+
+.outline,
+.detail {
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.outline {
+  border-right: 1px solid var(--line);
+  background: #fdfcfa;
+}
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.pane-head button {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  padding: 3px 9px;
+}
+
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+
+.branch.active {
+  background: var(--accent-soft);
+}
+
+.twist {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: 18px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.branch-title {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 2px 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- detail */
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field > span {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.field.grow {
+  flex: 1;
+  min-height: 200px;
+}
+
+.field.grow textarea {
+  flex: 1;
+  resize: none;
+  line-height: 1.65;
+}
+
+.field.color {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.field.color input {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+}
+
+.detail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.danger {
+  color: #a3402f;
+  border-color: #eccfc7;
+}
+
+.danger:hover {
+  background: #fdf1ee;
+  border-color: #e0b3a7;
+}
+
+/* --------------------------------------------------------------- settings */
+
+.settings {
+  overflow-y: auto;
+  padding: 24px 28px 48px;
+  max-width: 720px;
+}
+
+.settings-head h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.settings-head p {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.card h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.row:first-of-type {
+  border-top: 0;
+}
+
+.row-label {
+  width: 130px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.path {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12.5px;
+  background: #f6f4f0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  word-break: break-all;
+}
+
+.stats {
+  font-size: 13.5px;
+}
+
+.stats strong {
+  font-weight: 600;
+}
+
+.sep {
+  color: var(--muted);
+  margin: 0 6px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #4a6b3f;
+}
+
+/* Pemilih bahasa: tiga pilihan yang terlihat sebagai satu kontrol. */
+.segmented {
+  display: inline-flex;
+  background: #f4f1ec;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.segment {
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  padding: 6px 16px;
+  color: var(--muted);
+}
+
+.segment.active {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}

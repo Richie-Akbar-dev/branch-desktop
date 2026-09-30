@@ -1,0 +1,187 @@
+# branch — aplikasi desktop
+
+Ruang kerja untuk mengembangkan ide. Setiap cabang punya judul singkat dan tempat
+untuk penjelasan lengkapnya. Semuanya tersimpan di laptopmu sendiri.
+
+**Status kerangka (bukan aplikasi jadi):** tujuan tahap ini adalah membuktikan rantai
+`React → Drizzle → Rust/rusqlite → SQLite` benar-benar bekerja di laptopmu. Yang sudah
+ada: sidebar, library map, outline yang bisa dibuka-tutup, panel penjelasan, CRUD
+map & cabang, halaman Pengaturan, tiga pilihan bahasa, dan data contoh. Belum ada:
+canvas, rich text, pencarian visual, ekspor, tag, sinkronisasi.
+
+---
+
+## Menjalankan di laptop Windows
+
+### Sekali saja — pasang perkakasnya
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools
+```
+
+Untuk Visual Studio Build Tools, centang **"Desktop development with C++"**. Rust di
+Windows membutuhkannya untuk menautkan program. Setelah terpasang, tutup dan buka
+ulang terminal, lalu pastikan:
+
+```powershell
+node --version    # 20 atau lebih baru
+rustc --version   # versi terbaru apa pun
+cargo --version
+```
+
+### Setiap kali bekerja
+
+```powershell
+cd branch-desktop
+npm install          # pertama kali saja
+npm run app          # membuka jendela aplikasi + hot reload
+```
+
+Perubahan pada file React/Typescript langsung terlihat tanpa restart. Perubahan pada
+file Rust (`src-tauri/`) memicu kompilasi ulang dan jendela akan dibuka ulang —
+biasanya 5–20 detik.
+
+### Membuat installer
+
+```powershell
+npm run dist
+```
+
+Hasilnya ada di `src-tauri/target/release/bundle/nsis/branch_0.1.0_x64-setup.exe`.
+Installer ini bisa kamu klik dua kali di laptop mana pun — tidak perlu memasang
+Node.js, Rust, atau apa pun.
+
+### Ikon
+
+Sebelum build pertama, siapkan satu gambar persegi minimal 512×512 piksel, lalu:
+
+```powershell
+npm run tauri icon path\ke\gambar.png
+```
+
+Perintah itu membuat semua ukuran ikon yang dibutuhkan Windows secara otomatis.
+
+---
+
+## Bahasa antarmuka
+
+Ada tiga pilihan, dan bisa diganti kapan saja di **Pengaturan → Bahasa**:
+
+| Mode | Contoh label | Untuk siapa |
+|---|---|---|
+| **Indonesia** | Semua Peta · Favorit · Kerangka · Pengaturan | Kalau kamu ingin semuanya berbahasa Indonesia |
+| **Campuran** (default) | Semua Map · Favorit · Outline · Pengaturan | Kalimat Indonesia, istilah teknis tetap Inggris |
+| **Inggris** | All Maps · Favorites · Outline · Settings | Kalau kamu biasa bekerja dengan perangkat lunak Inggris |
+
+Pilihannya disimpan ke database, jadi tetap sama setelah aplikasi ditutup.
+
+Menambah teks baru: tambahkan kunci di `src/i18n/strings.ts` pada kamus `en` lebih
+dulu. TypeScript akan langsung menandai `id` dan `mix` sebagai tidak lengkap, jadi
+tidak mungkin ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
+
+---
+
+## Struktur proyek
+
+```
+branch-desktop/
+├─ src/                          bagian tampilan (TypeScript + React)
+│  ├─ App.tsx                    kerangka UI: sidebar, outline, panel penjelasan
+│  ├─ components/BranchTree.tsx  outline yang bisa dibuka-tutup
+│  ├─ views/SettingsView.tsx     Pengaturan: bahasa, lokasi data, data contoh
+│  ├─ i18n/                      kamus tiga bahasa (id / mix / en)
+│  ├─ data/
+│  │  ├─ types.ts                tipe domain — yang dikenal UI
+│  │  ├─ repo.ts                 WorkspaceRepository, satu-satunya pintu ke data
+│  │  ├─ tree.ts                 pengubah daftar datar menjadi pohon
+│  │  └─ seed.ts                 data contoh saat pertama dibuka
+│  └─ db/
+│     ├─ schema.ts               definisi tabel versi Drizzle
+│     └─ client.ts               jembatan Drizzle → invoke() → Rust
+└─ src-tauri/                    bagian inti (Rust)
+   ├─ migrations/*.sql           skema database, append-only
+   ├─ src/db.rs                  eksekutor SQL + migrasi
+   └─ src/lib.rs                 titik masuk aplikasi
+```
+
+## Bagaimana data mengalir
+
+```
+  App.tsx
+     │  memanggil repo.listMaps()
+     ▼
+  data/repo.ts            ← lapisan domain. UI tidak pernah melewati ini.
+     │  db.select().from(maps)
+     ▼
+  db/client.ts            ← Drizzle menyusun SQL, lalu invoke("db_query")
+     │  IPC Tauri
+     ▼
+  src-tauri/src/db.rs     ← rusqlite mengeksekusi SQL
+     │
+     ▼
+  branch.db               ← file SQLite di folder data aplikasi
+```
+
+Letak file database bisa dilihat di halaman Settings nanti (`db_path`). Biasanya di
+`C:\Users\<nama>\AppData\Roaming\com.branch.desktop\branch.db`.
+
+**Kenapa Rust-nya begitu tipis?** Karena seluruh logika bisnis ada di TypeScript.
+Rust hanya mengeksekusi SQL dan menangani urusan yang tidak bisa dilakukan WebView:
+membuka file, menyimpan data, menulis berkas ekspor. Semakin tipis lapisan ini,
+semakin jarang kamu perlu menyentuh Rust.
+
+---
+
+## Menambah atau mengubah tabel
+
+1. Buat file baru di `src-tauri/migrations/`, misalnya `0002_add_share_links.sql`.
+2. Daftarkan di `MIGRATIONS` dalam `src-tauri/src/db.rs`.
+3. Sesuaikan `src/db/schema.ts` agar tipe Drizzle-nya cocok.
+
+Jangan pernah menyunting migrasi yang sudah pernah jalan — tambahkan yang baru.
+
+---
+
+## Tempat menempelkan fitur berikutnya
+
+Ini bagian yang paling penting untuk kamu ingat.
+
+| Fitur yang direncanakan | Ditempel di mana | Perlu menyentuh UI? |
+|---|---|---|
+| Ekspor Markdown / PDF / PNG | modul baru `src/export/`, dipanggil dari `App.tsx` | ya, tombolnya |
+| Rich text editor | komponen baru, menggantikan `<textarea>` | ya, satu panel |
+| Canvas + minimap | komponen baru, membaca `nodes.x/y` yang sudah ada | ya, satu panel |
+| Tag | sudah ada di skema & `repo.setNodeTags` | ya, satu kontrol |
+| Pencarian | `repo.search()` sudah ada | ya, satu halaman |
+| Bahasa keempat | tambah kamus baru di `src/i18n/strings.ts` | **tidak** |
+| **Sinkronisasi antar perangkat** | **kelas `SyncedRepository` baru di `src/data/`** | **tidak** |
+
+Baris terakhir itu inti jawabannya. UI hanya berbicara lewat `WorkspaceRepository`.
+Ketika sinkronisasi ditambahkan, kamu membuat kelas baru yang membungkus
+`LocalRepository`:
+
+```
+UI  →  SyncedRepository  →  LocalRepository  →  SQLite
+                │
+                └────→  server (antrean + WebSocket)
+```
+
+`App.tsx`, canvas, outline, dan pencarian tidak perlu diubah sama sekali. Skema
+database juga sudah disiapkan: semua id berupa uuid dan setiap node punya kolom
+`version`, dua hal yang wajib ada sebelum sinkronisasi bisa bekerja.
+
+---
+
+## Catatan pengembangan
+
+- **StrictMode sengaja dimatikan** di `main.tsx`. Di mode pengembangan StrictMode
+  menjalankan efek dua kali, sehingga penyiapan database dan pengambilan data
+  berjalan ganda dan log jadi sulit dibaca.
+- **Satu koneksi database, bukan pool.** Ini wajib: Drizzle mengirim `begin` /
+  `commit` / `rollback` sebagai query biasa, dan itu hanya berarti kalau koneksinya
+  sama terus.
+- **`PRAGMA foreign_keys = ON` ada di `db.rs`.** Tanpa itu, `ON DELETE CASCADE`
+  tidak berjalan dan menghapus map akan meninggalkan cabang yatim yang tak terlihat.
+- **Boolean SQLite disimpan sebagai 0/1**, Drizzle yang mengurusnya.

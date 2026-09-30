@@ -1,0 +1,23 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Jangan pernah ikutkan berkas rahasia. Kerangka ini belum butuh apa pun,
+# tapi sinkronisasi nanti akan menyimpan kunci server di sini.
+.env
+.env.local
+.env.*.local
+
+# Database lokal — datamu, bukan kode.
+*.db
+*.db-wal
+*.db-shm
+
+# Editor dan sistem operasi
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+*.log
