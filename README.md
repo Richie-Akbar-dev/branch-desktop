@@ -83,10 +83,16 @@ tidak mungkin ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
 
 ---
 
-## Mendorong ke GitHub
+## Repositori
 
-Repositori lokal sudah disiapkan dan sudah punya satu commit. Yang tersisa hanya
-membuat repositori **privat** di GitHub dan mendorongnya.
+Sudah ada dan **privat**:
+
+> <https://github.com/Richie-Akbar-dev/branch-desktop>
+
+Berisi 31 berkas, cabang `main`. Untuk mengubah visibilitasnya:
+**Settings → Danger Zone → Change repository visibility**.
+
+Bagian di bawah ini menjelaskan cara mendorong perubahan berikutnya.
 
 ### Cara cepat — pakai skrip
 
@@ -130,12 +136,12 @@ ditolak.
 
 ```powershell
 cd branch-desktop
-git remote add origin https://github.com/NAMA-AKUN/branch-desktop.git
+git remote add origin https://github.com/Richie-Akbar-dev/branch-desktop.git
 git branch -M main
 git push -u origin main
 ```
 
-Ganti `NAMA-AKUN` dengan nama akun GitHub-mu. Saat diminta masuk, Windows akan
+Saat diminta masuk, Windows akan
 membuka jendela browser untuk login — itu Git Credential Manager, dan setelah
 sekali kamu tidak akan diminta lagi.
 
@@ -152,7 +158,7 @@ git push --force-with-lease
 ### Repositori selalu privat
 
 Kedua jalur di atas menghasilkan repositori privat. Untuk memastikannya, buka
-`https://github.com/NAMA-AKUN/branch-desktop` dan periksa label **Private** di
+`https://github.com/Richie-Akbar-dev/branch-desktop` dan periksa label **Private** di
 sebelah judul. Kalau ternyata tertulis "Public", ubah lewat
 **Settings → Danger Zone → Change repository visibility → Make private**.
 
