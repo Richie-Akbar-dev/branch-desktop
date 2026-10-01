@@ -3,11 +3,15 @@
 Ruang kerja untuk mengembangkan ide. Setiap cabang punya judul singkat dan tempat
 untuk penjelasan lengkapnya. Semuanya tersimpan di laptopmu sendiri.
 
-**Status kerangka (bukan aplikasi jadi):** tujuan tahap ini adalah membuktikan rantai
-`React → Drizzle → Rust/rusqlite → SQLite` benar-benar bekerja di laptopmu. Yang sudah
-ada: sidebar, library map, outline yang bisa dibuka-tutup, panel penjelasan, CRUD
-map & cabang, halaman Pengaturan, tiga pilihan bahasa, dan data contoh. Belum ada:
-canvas, rich text, pencarian visual, ekspor, tag, sinkronisasi.
+**Status: aplikasi sudah bisa dipakai.** Dasbor berfolder, kanvas dengan kartu yang
+bisa digeser, panel penjelasan rich text, tampilan pohon, pencarian Ctrl+K, dan tiga
+pilihan bahasa. Data tersimpan di SQLite milikmu sendiri — tanpa akun, tanpa internet.
+
+Belum ada: ekspor (PDF/Markdown/gambar), sinkronisasi antar perangkat, dan share link.
+Ketiganya sudah punya tempat di arsitektur, tinggal dikerjakan.
+
+Bagian tampilannya diuji otomatis tanpa perlu Rust: 107 pemeriksaan pada alur nyata,
+dari membuka aplikasi sampai memindahkan map antar folder.
 
 ---
 
@@ -16,6 +20,7 @@ canvas, rich text, pencarian visual, ekspor, tag, sinkronisasi.
 ### Sekali saja — pasang perkakasnya
 
 ```powershell
+winget install Git.Git
 winget install OpenJS.NodeJS.LTS
 winget install Rustlang.Rustup
 winget install Microsoft.VisualStudio.2022.BuildTools
@@ -31,12 +36,21 @@ rustc --version   # versi terbaru apa pun
 cargo --version
 ```
 
+### Mengambil kodenya (sekali saja)
+
+Repositorinya privat, jadi Git akan meminta kamu masuk — pilih masuk lewat peramban
+(Windows Credential Manager), cukup sekali.
+
+```powershell
+git clone https://github.com/Richie-Akbar-dev/branch-desktop.git
+```
+
 ### Setiap kali bekerja
 
 ```powershell
 cd branch-desktop
-npm install          # pertama kali saja
-npm run app          # membuka jendela aplikasi + hot reload
+npm install          # pertama kali saja, mengunduh pustaka JavaScript (± 150 MB)
+npm run app          # kompilasi Rust pertama kali 3–8 menit, lalu membuka jendela aplikasi
 ```
 
 Perubahan pada file React/Typescript langsung terlihat tanpa restart. Perubahan pada
