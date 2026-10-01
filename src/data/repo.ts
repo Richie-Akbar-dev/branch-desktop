@@ -7,14 +7,13 @@
  *
  * Kenapa? Karena di sinilah kamu nanti menempelkan sinkronisasi. Saat nanti kamu
  * menambahkan server, kamu cukup membuat `SyncedRepository` yang memanggil
- * `LocalRepository` lalu mengantre perubahan untuk dikirim. Kanvas, outline,
- * pencarian, ekspor — tidak satu pun perlu diubah. Itu jawaban atas pertanyaanmu
- * soal "apakah masih bisa menampung update ke depan".
+ * `LocalRepository` lalu mengantre perubahan untuk dikirim. Kanvas, dasbor,
+ * outline, pencarian, ekspor — tidak satu pun perlu diubah.
  */
 import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { maps, nodeTags, nodes, settings, tags } from "@/db/schema";
-import type { IdeaMap, IdeaNode, MapFilter, SearchHit, Tag } from "./types";
+import { folders, maps, nodeTags, nodes, settings, tags } from "@/db/schema";
+import type { Folder, IdeaMap, IdeaNode, MapFilter, SearchHit, Tag } from "./types";
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -22,14 +21,75 @@ export function newId(): string {
 
 const now = () => Date.now();
 
+/** Warna default untuk folder, map, dan cabang baru. */
+export const PALETTE = [
+  "#c98a5b",
+  "#7c9cff",
+  "#7fbf7f",
+  "#e0b64f",
+  "#c77fc7",
+  "#6fb3b8",
+  "#d9826b",
+];
+
+export function colorFor(index: number): string {
+  return PALETTE[index % PALETTE.length];
+}
+
 export class LocalRepository {
-  // ---------------------------------------------------------------- Maps
+  // --------------------------------------------------------------- Folder
+
+  async listFolders(): Promise<Folder[]> {
+    const rows = await db.select().from(folders).orderBy(asc(folders.sortOrder), asc(folders.name));
+    return rows.map(toFolder);
+  }
+
+  async createFolder(input: { name: string; parentId?: string | null; color?: string }): Promise<Folder> {
+    const timestamp = now();
+    const existing = await this.listFolders();
+    const row = {
+      id: newId(),
+      name: input.name.trim() || "Folder",
+      color: input.color ?? colorFor(existing.length),
+      parentId: input.parentId ?? null,
+      sortOrder: existing.length,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    await db.insert(folders).values(row);
+    return toFolder(row);
+  }
+
+  async updateFolder(
+    id: string,
+    patch: Partial<Pick<Folder, "name" | "color" | "parentId" | "sortOrder">>,
+  ): Promise<void> {
+    await db
+      .update(folders)
+      .set({ ...patch, updatedAt: now() })
+      .where(eq(folders.id, id));
+  }
+
+  /**
+   * Menghapus folder. Map di dalamnya TIDAK ikut terhapus — mereka hanya pindah
+   * ke folder induknya (atau ke akar). Menghapus folder tidak boleh menghapus
+   * pekerjaan orang.
+   */
+  async deleteFolder(id: string): Promise<void> {
+    const [folder] = await db.select().from(folders).where(eq(folders.id, id)).limit(1);
+    if (!folder) return;
+    await db
+      .update(maps)
+      .set({ folderId: folder.parentId ?? null })
+      .where(eq(maps.folderId, id));
+    await db.delete(folders).where(eq(folders.id, id));
+  }
+
+  // ----------------------------------------------------------------- Maps
 
   async listMaps(filter: MapFilter = {}): Promise<IdeaMap[]> {
     const conditions = [eq(maps.isArchived, filter.archived ?? false)];
-    if (filter.favorite !== undefined) {
-      conditions.push(eq(maps.isFavorite, filter.favorite));
-    }
+    if (filter.favorite !== undefined) conditions.push(eq(maps.isFavorite, filter.favorite));
 
     let rows = await db
       .select()
@@ -37,8 +97,10 @@ export class LocalRepository {
       .where(and(...conditions))
       .orderBy(desc(maps.updatedAt));
 
-    // Penyaringan per tag butuh satu langkah tambahan; jarang dipakai, jadi
-    // tidak perlu dikorbankan ke satu query kompleks yang sulit dibaca.
+    if (filter.folderId !== undefined) {
+      rows = rows.filter((row) => (row.folderId ?? null) === (filter.folderId || null));
+    }
+
     if (filter.tagId) {
       const allowed = await db
         .selectDistinct({ mapId: nodes.mapId })
@@ -52,13 +114,26 @@ export class LocalRepository {
     return rows.map(toIdeaMap);
   }
 
+  /** Seluruh map, termasuk yang diarsipkan — dipakai agar dasbor tidak perlu bolak-balik. */
+  async listAllMaps(): Promise<IdeaMap[]> {
+    const rows = await db.select().from(maps).orderBy(desc(maps.updatedAt));
+    return rows.map(toIdeaMap);
+  }
+
   async getMap(id: string): Promise<IdeaMap | null> {
     const [row] = await db.select().from(maps).where(eq(maps.id, id)).limit(1);
     return row ? toIdeaMap(row) : null;
   }
 
-  async createMap(input: { title: string; summary?: string; isSample?: boolean }): Promise<IdeaMap> {
+  async createMap(input: {
+    title: string;
+    summary?: string;
+    isSample?: boolean;
+    folderId?: string | null;
+    color?: string;
+  }): Promise<IdeaMap> {
     const timestamp = now();
+    const total = await db.select({ id: maps.id }).from(maps);
     const row = {
       id: newId(),
       title: input.title.trim() || "Untitled map",
@@ -66,6 +141,8 @@ export class LocalRepository {
       isFavorite: false,
       isArchived: false,
       isSample: input.isSample ?? false,
+      folderId: input.folderId ?? null,
+      color: input.color ?? colorFor(total.length),
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -75,14 +152,14 @@ export class LocalRepository {
 
   async updateMap(
     id: string,
-    patch: Partial<Pick<IdeaMap, "title" | "summary" | "isFavorite" | "isArchived">>,
-  ): Promise<number> {
-    const updatedAt = now();
+    patch: Partial<
+      Pick<IdeaMap, "title" | "summary" | "isFavorite" | "isArchived" | "folderId" | "color">
+    >,
+  ): Promise<void> {
     await db
       .update(maps)
-      .set({ ...patch, updatedAt })
+      .set({ ...patch, updatedAt: now() })
       .where(eq(maps.id, id));
-    return updatedAt;
   }
 
   /** Menghapus map sekaligus seluruh cabangnya (ON DELETE CASCADE). */
@@ -90,10 +167,6 @@ export class LocalRepository {
     await db.delete(maps).where(eq(maps.id, id));
   }
 
-  /**
-   * Menghapus semua map contoh sekaligus, tanpa menyentuh map buatan pengguna.
-   * Mengembalikan jumlah yang terhapus supaya UI bisa memberi konfirmasi konkret.
-   */
   async deleteSampleMaps(): Promise<number> {
     const rows = await db.select({ id: maps.id }).from(maps).where(eq(maps.isSample, true));
     if (rows.length === 0) return 0;
@@ -112,10 +185,10 @@ export class LocalRepository {
 
   /**
    * Menyalin map beserta seluruh cabang dan penjelasannya.
-   * Penting: id node HARUS dibuat ulang, dan parent_id dipetakan ke id baru.
+   * Penting: id cabang HARUS dibuat ulang, dan parent_id dipetakan ke id baru.
    * Kalau ini salah, hasil duplikatnya akan menunjuk ke cabang milik map asli.
    */
-  async duplicateMap(id: string): Promise<IdeaMap | null> {
+  async duplicateMap(id: string, suffix = "(copy)"): Promise<IdeaMap | null> {
     const source = await this.getMap(id);
     if (!source) return null;
 
@@ -127,8 +200,9 @@ export class LocalRepository {
     const copy: IdeaMap = {
       ...source,
       id: newId(),
-      title: `${source.title} (copy)`,
+      title: `${source.title} ${suffix}`,
       isSample: false,
+      isFavorite: false,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -149,17 +223,18 @@ export class LocalRepository {
           y: node.y,
           sortOrder: node.sortOrder,
           isCollapsed: node.isCollapsed,
+          bodyHidden: node.bodyHidden,
+          pinned: node.pinned,
           version: 1,
           createdAt: timestamp,
           updatedAt: timestamp,
         })),
       );
 
-      // Ikut menyalin tag, kalau tidak duplikatnya kehilangan konteksnya.
       const links = await tx
         .select()
         .from(nodeTags)
-        .where(inArray(nodeTags.nodeId, sourceNodes.map((n) => n.id)));
+        .where(inArray(nodeTags.nodeId, sourceNodes.map((node) => node.id)));
 
       if (links.length > 0) {
         await tx.insert(nodeTags).values(
@@ -174,7 +249,7 @@ export class LocalRepository {
     return copy;
   }
 
-  // --------------------------------------------------------------- Nodes
+  // ---------------------------------------------------------------- Nodes
 
   async listNodes(mapId: string): Promise<IdeaNode[]> {
     const rows = await db
@@ -185,12 +260,26 @@ export class LocalRepository {
     return rows.map(toIdeaNode);
   }
 
+  /**
+   * Seluruh cabang dari seluruh map, sekaligus.
+   *
+   * Untuk aplikasi satu orang di satu laptop, memuat semuanya di awal jauh lebih
+   * sederhana daripada mengambil per map — dan menghilangkan seluruh kelas bug
+   * "data belum termuat". Jumlah datanya kecil, jadi tidak ada alasan menghemat.
+   */
+  async listAllNodes(): Promise<IdeaNode[]> {
+    const rows = await db
+      .select()
+      .from(nodes)
+      .orderBy(asc(nodes.sortOrder), asc(nodes.createdAt));
+    return rows.map(toIdeaNode);
+  }
+
   async getNode(id: string): Promise<IdeaNode | null> {
     const [row] = await db.select().from(nodes).where(eq(nodes.id, id)).limit(1);
     return row ? toIdeaNode(row) : null;
   }
 
-  /** Ide pusat sebuah map — node dengan parent_id null. */
   async getRootNode(mapId: string): Promise<IdeaNode | null> {
     const [row] = await db
       .select()
@@ -210,7 +299,10 @@ export class LocalRepository {
     y?: number;
   }): Promise<IdeaNode> {
     const timestamp = now();
-    const sortOrder = await this.nextSortOrder(input.mapId, input.parentId);
+    const siblings = await db
+      .select({ max: sql<number | null>`max(${nodes.sortOrder})` })
+      .from(nodes)
+      .where(eq(nodes.mapId, input.mapId));
 
     const row = {
       id: newId(),
@@ -221,8 +313,10 @@ export class LocalRepository {
       color: input.color ?? null,
       x: input.x ?? 0,
       y: input.y ?? 0,
-      sortOrder,
+      sortOrder: (siblings[0]?.max ?? 0) + 1,
       isCollapsed: false,
+      bodyHidden: false,
+      pinned: false,
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -238,10 +332,19 @@ export class LocalRepository {
     patch: Partial<
       Pick<
         IdeaNode,
-        "title" | "body" | "color" | "x" | "y" | "sortOrder" | "isCollapsed" | "parentId"
+        | "title"
+        | "body"
+        | "color"
+        | "x"
+        | "y"
+        | "sortOrder"
+        | "isCollapsed"
+        | "bodyHidden"
+        | "pinned"
+        | "parentId"
       >
     >,
-  ): Promise<number> {
+  ): Promise<void> {
     const updatedAt = now();
     await db
       .update(nodes)
@@ -256,7 +359,13 @@ export class LocalRepository {
 
     const node = await this.getNode(id);
     if (node) await this.touchMap(node.mapId, updatedAt);
-    return updatedAt;
+  }
+
+  /** Menyimpan posisi beberapa kartu sekaligus setelah ditarik pengguna. */
+  async savePositions(positions: Array<{ id: string; x: number; y: number }>): Promise<void> {
+    for (const item of positions) {
+      await db.update(nodes).set({ x: item.x, y: item.y, pinned: true }).where(eq(nodes.id, item.id));
+    }
   }
 
   async deleteNode(id: string): Promise<void> {
@@ -268,87 +377,41 @@ export class LocalRepository {
   /**
    * Memindahkan cabang ke induk lain.
    * Menolak perpindahan yang akan membuat lingkaran (memindahkan sebuah cabang
-   * ke dalam anak-cucunya sendiri) — kalau lolos, canvas akan menggantung dan
-   * tak ada lagi cara memperbaikinya lewat UI.
+   * ke dalam anak-cucunya sendiri) — kalau lolos, kanvas akan menggantung dan
+   * tak ada lagi cara memperbaikinya lewat antarmuka.
    */
   async moveNode(id: string, newParentId: string | null): Promise<void> {
     if (id === newParentId) throw new Error("Tidak bisa memindahkan cabang ke dirinya sendiri.");
 
+    const node = await this.getNode(id);
+    if (!node) throw new Error("Cabang tidak ditemukan.");
+
     if (newParentId) {
-      const node = await this.getNode(id);
-      if (!node) throw new Error("Cabang tidak ditemukan.");
-      if (node.mapId !== (await this.getNode(newParentId))?.mapId) {
+      const parent = await this.getNode(newParentId);
+      if (!parent) throw new Error("Induk tujuan tidak ditemukan.");
+      if (parent.mapId !== node.mapId) {
         throw new Error("Tidak bisa memindahkan cabang ke map yang berbeda.");
       }
-      const descendants = await this.descendantIds(id);
-      if (descendants.has(newParentId)) {
+      const siblings = await this.listNodes(node.mapId);
+      if (descendants(siblings, id).has(newParentId)) {
         throw new Error("Tidak bisa memindahkan cabang ke dalam cabang turunannya sendiri.");
       }
     }
 
-    await this.updateNode(id, {
-      parentId: newParentId,
-      sortOrder: await this.nextSortOrder(
-        (await this.getNode(id))!.mapId,
-        newParentId,
-      ),
-    });
-  }
-
-  /** Semua id keturunan (anak, cucu, dst) — dipakai penjaga lingkaran di atas. */
-  async descendantIds(id: string): Promise<Set<string>> {
-    const mapId = (await this.getNode(id))?.mapId;
-    if (!mapId) return new Set();
-
-    const all = await db
-      .select({ id: nodes.id, parentId: nodes.parentId })
-      .from(nodes)
-      .where(eq(nodes.mapId, mapId));
-
-    const childrenOf = new Map<string, string[]>();
-    for (const row of all) {
-      if (!row.parentId) continue;
-      const bucket = childrenOf.get(row.parentId) ?? [];
-      bucket.push(row.id);
-      childrenOf.set(row.parentId, bucket);
-    }
-
-    const result = new Set<string>();
-    const stack = [...(childrenOf.get(id) ?? [])];
-    while (stack.length > 0) {
-      const current = stack.pop()!;
-      if (result.has(current)) continue;
-      result.add(current);
-      stack.push(...(childrenOf.get(current) ?? []));
-    }
-    return result;
-  }
-
-  private async nextSortOrder(mapId: string, parentId: string | null): Promise<number> {
-    const [row] = await db
-      .select({ max: sql<number | null>`max(${nodes.sortOrder})` })
-      .from(nodes)
-      .where(
-        and(
-          eq(nodes.mapId, mapId),
-          parentId === null ? isNull(nodes.parentId) : eq(nodes.parentId, parentId),
-        ),
-      );
-    return (row?.max ?? 0) + 1;
+    const updatedAt = now();
+    await db
+      .update(nodes)
+      .set({ parentId: newParentId, updatedAt, version: sql`${nodes.version} + 1` })
+      .where(eq(nodes.id, id));
+    await this.touchMap(node.mapId, updatedAt);
   }
 
   private async touchMap(mapId: string, timestamp: number): Promise<void> {
     await db.update(maps).set({ updatedAt: timestamp }).where(eq(maps.id, mapId));
   }
 
-  // ------------------------------------------------------------ Pencarian
+  // ------------------------------------------------------------- Pencarian
 
-  /**
-   * Pencarian global: judul cabang, penjelasan, dan nama tag.
-   * Dilakukan di sisi aplikasi setelah mengambil kandidat, supaya cuplikan
-   * teks di sekitar kata yang cocok bisa ditampilkan — jauh lebih berguna
-   * daripada sekadar daftar judul.
-   */
   async search(query: string, limit = 60): Promise<SearchHit[]> {
     const needle = query.trim();
     if (needle.length === 0) return [];
@@ -361,7 +424,6 @@ export class LocalRepository {
         nodeId: nodes.id,
         nodeTitle: nodes.title,
         body: nodes.body,
-        archived: maps.isArchived,
       })
       .from(nodes)
       .innerJoin(maps, eq(maps.id, nodes.mapId))
@@ -381,8 +443,6 @@ export class LocalRepository {
       };
     });
 
-    // Tag dicari terpisah, lalu digabung. Map yang diarsipkan tetap muncul,
-    // tapi ditandai supaya UI bisa memberi label "di Archive".
     const tagMatches = await this.searchByTag(needle, limit - hits.length);
     return [...hits, ...tagMatches].slice(0, limit);
   }
@@ -390,12 +450,8 @@ export class LocalRepository {
   private async searchByTag(needle: string, remaining: number): Promise<SearchHit[]> {
     if (remaining <= 0) return [];
 
-    const matchedTags = await db
-      .select()
-      .from(tags)
-      .where(like(tags.name, `%${needle}%`))
-      .limit(20);
-    if (matchedTags.length === 0) return [];
+    const matched = await db.select().from(tags).where(like(tags.name, `%${needle}%`)).limit(20);
+    if (matched.length === 0) return [];
 
     const rows = await db
       .select({
@@ -409,7 +465,7 @@ export class LocalRepository {
       .innerJoin(nodes, eq(nodes.id, nodeTags.nodeId))
       .innerJoin(maps, eq(maps.id, nodes.mapId))
       .innerJoin(tags, eq(tags.id, nodeTags.tagId))
-      .where(inArray(tags.id, matchedTags.map((tag) => tag.id)))
+      .where(inArray(tags.id, matched.map((tag) => tag.id)))
       .limit(remaining);
 
     return rows.map((row) => ({
@@ -422,11 +478,41 @@ export class LocalRepository {
     }));
   }
 
-  // ----------------------------------------------------------------- Tags
+  // ------------------------------------------------------------------ Tags
 
   async listTags(): Promise<Tag[]> {
     const rows = await db.select().from(tags).orderBy(asc(tags.name));
     return rows.map((row) => ({ id: row.id, name: row.name, color: row.color }));
+  }
+
+  /** Tag per cabang untuk SEMUA map, dalam satu query. Dipakai saat aplikasi dibuka. */
+  async tagMapAll(): Promise<Record<string, string[]>> {
+    const rows = await db
+      .select({ nodeId: nodeTags.nodeId, name: tags.name })
+      .from(nodeTags)
+      .innerJoin(tags, eq(tags.id, nodeTags.tagId));
+
+    const out: Record<string, string[]> = {};
+    for (const row of rows) {
+      (out[row.nodeId] ??= []).push(row.name);
+    }
+    return out;
+  }
+
+  /** Tag per cabang untuk SATU map, dalam satu query — bukan satu query per cabang. */
+  async tagMapForMap(mapId: string): Promise<Record<string, string[]>> {
+    const rows = await db
+      .select({ nodeId: nodeTags.nodeId, name: tags.name })
+      .from(nodeTags)
+      .innerJoin(nodes, eq(nodes.id, nodeTags.nodeId))
+      .innerJoin(tags, eq(tags.id, nodeTags.tagId))
+      .where(eq(nodes.mapId, mapId));
+
+    const out: Record<string, string[]> = {};
+    for (const row of rows) {
+      (out[row.nodeId] ??= []).push(row.name);
+    }
+    return out;
   }
 
   async tagIdsForNode(nodeId: string): Promise<string[]> {
@@ -459,7 +545,7 @@ export class LocalRepository {
     });
   }
 
-  // ------------------------------------------------------------- Settings
+  // --------------------------------------------------------------- Setting
 
   async getSetting(key: string): Promise<string | null> {
     const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
@@ -474,15 +560,20 @@ export class LocalRepository {
   }
 }
 
-// ------------------------------------------------------------- Pemetaan
+// --------------------------------------------------------------- Pemetaan
 
-/**
- * Baris database -> tipe domain.
- *
- * Terlihat berlebihan karena bentuknya hampir sama, tapi ini yang menjaga UI tetap
- * buta terhadap Drizzle. Kalau nanti kolom database berubah (misalnya `body`
- * dipecah menjadi `body` + `body_format`), hanya fungsi ini yang perlu disesuaikan.
- */
+function toFolder(row: {
+  id: string;
+  name: string;
+  color: string;
+  parentId: string | null;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}): Folder {
+  return { ...row };
+}
+
 function toIdeaMap(row: {
   id: string;
   title: string;
@@ -490,19 +581,12 @@ function toIdeaMap(row: {
   isFavorite: boolean;
   isArchived: boolean;
   isSample: boolean;
+  folderId: string | null;
+  color: string | null;
   createdAt: number;
   updatedAt: number;
 }): IdeaMap {
-  return {
-    id: row.id,
-    title: row.title,
-    summary: row.summary,
-    isFavorite: row.isFavorite,
-    isArchived: row.isArchived,
-    isSample: row.isSample,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
+  return { ...row };
 }
 
 function toIdeaNode(row: {
@@ -516,11 +600,36 @@ function toIdeaNode(row: {
   y: number;
   sortOrder: number;
   isCollapsed: boolean;
+  bodyHidden: boolean;
+  pinned: boolean;
   version: number;
   createdAt: number;
   updatedAt: number;
 }): IdeaNode {
   return { ...row };
+}
+
+// -------------------------------------------------------------- Bantuan
+
+/** Semua id keturunan sebuah cabang, dihitung dari daftar datar. */
+export function descendants(nodes: IdeaNode[], id: string): Set<string> {
+  const bucket = new Map<string, string[]>();
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    const list = bucket.get(node.parentId) ?? [];
+    list.push(node.id);
+    bucket.set(node.parentId, list);
+  }
+
+  const out = new Set<string>();
+  const stack = [...(bucket.get(id) ?? [])];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (out.has(current)) continue;
+    out.add(current);
+    stack.push(...(bucket.get(current) ?? []));
+  }
+  return out;
 }
 
 export function stripHtml(html: string): string {

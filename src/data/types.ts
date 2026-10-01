@@ -11,6 +11,17 @@
  * repo — bukan kanvas, bukan outline, bukan panel penjelasan.
  */
 
+export type Folder = {
+  id: string;
+  name: string;
+  color: string;
+  /** null = folder tingkat atas. */
+  parentId: string | null;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export type IdeaMap = {
   id: string;
   title: string;
@@ -19,6 +30,10 @@ export type IdeaMap = {
   isArchived: boolean;
   /** true untuk map contoh yang disediakan saat pertama kali dibuka. */
   isSample: boolean;
+  /** Folder induknya. null = berada di akar dasbor. */
+  folderId: string | null;
+  /** Dipakai untuk ikon map di dasbor. */
+  color: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -36,7 +51,12 @@ export type IdeaNode = {
   x: number;
   y: number;
   sortOrder: number;
+  /** Cabang di bawah kartu ini disembunyikan. */
   isCollapsed: boolean;
+  /** Penjelasan di dalam kartu disembunyikan; judul dan cabangnya tetap tampil. */
+  bodyHidden: boolean;
+  /** Kartu sudah ditarik pengguna — tata letak otomatis tidak menyentuhnya. */
+  pinned: boolean;
   /** Naik setiap kali node disunting. Bekal untuk deteksi konflik saat sync. */
   version: number;
   createdAt: number;
@@ -62,9 +82,19 @@ export type SearchHit = {
 /** Bentuk pohon yang dipakai canvas & outline view. */
 export type NodeTree = IdeaNode & { children: NodeTree[] };
 
+/** Penyaring yang sedang aktif di dasbor. */
+export type LibraryFilter = "all" | "favorites" | "archive";
+
+/** Ukuran ikon di dasbor, seperti di pengelola berkas. */
+export type IconSize = "large" | "medium" | "small";
+
+export type SortMode = "name" | "updated";
+
 export type MapFilter = {
   /** undefined = jangan disaring. */
   archived?: boolean;
   favorite?: boolean;
   tagId?: string;
+  /** Folder induk. null = hanya map di akar, undefined = jangan disaring. */
+  folderId?: string | null;
 };

@@ -17,6 +17,24 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+/**
+ * Folder = pengelompokan map di dasbor.
+ * `parentId` mendukung folder bersarang; null berarti folder tingkat atas.
+ */
+export const folders = sqliteTable(
+  "folders",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#8b8b8b"),
+    parentId: text("parent_id"),
+    sortOrder: real("sort_order").notNull().default(0),
+    createdAt: integer("created_at", { mode: "number" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "number" }).notNull(),
+  },
+  (table) => [index("folders_parent_idx").on(table.parentId)],
+);
+
 /** Map = satu kanvas mind map. */
 export const maps = sqliteTable(
   "maps",
@@ -29,6 +47,10 @@ export const maps = sqliteTable(
     isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
     /** true untuk map contoh ("Launch My Coffee Shop"), supaya bisa dibedakan. */
     isSample: integer("is_sample", { mode: "boolean" }).notNull().default(false),
+    /** Folder induknya. null = berada di akar dasbor. */
+    folderId: text("folder_id"),
+    /** Warna map di dasbor. null = pakai abu-abu bawaan. */
+    color: text("color"),
     createdAt: integer("created_at", { mode: "number" }).notNull(),
     updatedAt: integer("updated_at", { mode: "number" }).notNull(),
   },
@@ -61,8 +83,12 @@ export const nodes = sqliteTable(
     y: real("y").notNull().default(0),
     /** Urutan tampil di outline view. */
     sortOrder: real("sort_order").notNull().default(0),
-    /** true = hanya judul yang tampil, penjelasan disembunyikan. */
+    /** true = cabang di BAWAH kartu ini disembunyikan. */
     isCollapsed: integer("is_collapsed", { mode: "boolean" }).notNull().default(false),
+    /** true = hanya judul yang tampil; penjelasan di dalam kartu disembunyikan. */
+    bodyHidden: integer("body_hidden", { mode: "boolean" }).notNull().default(false),
+    /** true = kartu sudah ditarik pengguna, jadi tata letak otomatis tidak menyentuhnya. */
+    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at", { mode: "number" }).notNull(),
     updatedAt: integer("updated_at", { mode: "number" }).notNull(),
@@ -102,6 +128,8 @@ export const settings = sqliteTable("settings", {
   value: text("value").notNull(),
 });
 
+export type FolderRow = typeof folders.$inferSelect;
+export type NewFolderRow = typeof folders.$inferInsert;
 export type MapRow = typeof maps.$inferSelect;
 export type NewMapRow = typeof maps.$inferInsert;
 export type NodeRow = typeof nodes.$inferSelect;

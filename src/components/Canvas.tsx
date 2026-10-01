@@ -1,0 +1,426 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NodeCard } from "@/components/NodeCard";
+import { CARD_H, CARD_W, visibleNodes } from "@/data/layout";
+import type { IdeaNode } from "@/data/types";
+import { useI18n } from "@/i18n";
+import { useWorkspace } from "@/state/workspace";
+
+const MIN_ZOOM = 0.28;
+const MAX_ZOOM = 2.4;
+
+type Grab = {
+  node: IdeaNode;
+  element: HTMLDivElement;
+  x0: number;
+  y0: number;
+  nx0: number;
+  ny0: number;
+  moved: boolean;
+};
+
+/**
+ * Kanvas: papan tempat cabang disusun, digeser, dan diperbesar.
+ *
+ * Dua hal yang sengaja dipisah supaya tetap terasa mulus:
+ *   · menggeser kartu menulis langsung ke DOM (bukan lewat state React), supaya
+ *     tidak ada render ulang di setiap gerakan tetikus; hasil akhirnya baru
+ *     disimpan setelah tombol dilepas;
+ *   · menggeser latar dan zoom memang lewat state, karena seluruh isi kanvas
+ *     harus ikut bergerak.
+ */
+export function Canvas() {
+  const ws = useWorkspace();
+  const { t } = useI18n();
+
+  const nodes = useMemo(() => visibleNodes(ws.activeNodes), [ws.activeNodes]);
+  const kidsCount = useCallback(
+    (id: string) => ws.activeNodes.filter((node) => node.parentId === id).length,
+    [ws.activeNodes],
+  );
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const edgesRef = useRef<SVGSVGElement | null>(null);
+
+  const [view, setView] = useState({ x: 40, y: 40, z: 1 });
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [panning, setPanning] = useState(false);
+
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  const grabRef = useRef<Grab | null>(null);
+  const panRef = useRef<{ x0: number; y0: number; px: number; py: number } | null>(null);
+
+  /* Simpan posisi hasil tarikan. Dipakai dari listener jendela, jadi harus
+     selalu menunjuk versi terbaru — bukan versi saat listener dipasang. */
+  const commit = useRef<(positions: Array<{ id: string; x: number; y: number }>) => void>(() => {});
+  commit.current = (positions) => ws.pinNodes(positions);
+
+  /* ── Garis penghubung antar kartu ────────────────────────────────────────
+     Dihitung dari posisi nyata elemen di DOM, sama seperti di prototipe.
+     Jadi kartu yang tingginya berubah (penjelasan dibuka/ditutup) tetap
+     tersambung dengan benar tanpa perlu tahu tingginya lebih dulu. */
+  const drawEdges = useCallback(() => {
+    const svg = edgesRef.current;
+    const world = worldRef.current;
+    if (!svg || !world) return;
+
+    const spots = new Map<string, { x: number; y: number; w: number; h: number }>();
+    world.querySelectorAll<HTMLElement>(".node").forEach((element) => {
+      const id = element.dataset.node;
+      if (!id) return;
+      spots.set(id, {
+        x: element.offsetLeft,
+        y: element.offsetTop,
+        w: element.offsetWidth,
+        h: element.offsetHeight,
+      });
+    });
+
+    let out = "";
+    ws.activeNodes.forEach((node) => {
+      if (!node.parentId) return;
+      const a = spots.get(node.parentId);
+      const b = spots.get(node.id);
+      if (!a || !b) return;
+      const x1 = a.x + a.w;
+      const y1 = a.y + a.h / 2;
+      const x2 = b.x;
+      const y2 = b.y + b.h / 2;
+      const dx = Math.max(34, (x2 - x1) * 0.52);
+      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color}" opacity="0.5"/>`;
+    });
+    svg.innerHTML = out;
+  }, [ws.activeNodes]);
+
+  /* ── Fit: atur zoom supaya seluruh peta masuk layar ───────────────────── */
+  const fitToView = useCallback(() => {
+    const element = canvasRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    if (nodes.length === 0) {
+      setView({ x: 40, y: 40, z: 1 });
+      return;
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    nodes.forEach((node) => {
+      // Lebar diukur dari elemennya kalau ada — kartu bisa lebih tinggi dari
+      // perkiraan kalau penjelasannya panjang, tapi lebarnya selalu tetap.
+      const width = element.querySelector<HTMLElement>(`[data-node="${node.id}"]`)?.offsetWidth ?? CARD_W;
+      minX = Math.min(minX, node.x);
+      minY = Math.min(minY, node.y);
+      maxX = Math.max(maxX, node.x + width);
+      maxY = Math.max(maxY, node.y + CARD_H);
+    });
+
+    const boxW = Math.max(1, maxX - minX);
+    const boxH = Math.max(1, maxY - minY);
+    const scale = Math.max(0.3, Math.min((rect.width - 80) / boxW, (rect.height - 80) / boxH, 1.05));
+    setView({
+      x: (rect.width - boxW * scale) / 2 - minX * scale,
+      y: (rect.height - boxH * scale) / 2 - minY * scale,
+      z: scale,
+    });
+  }, [nodes]);
+
+  /* Ukuran kanvas — dipakai kotak panduan di peta kecil. */
+  useLayoutEffect(() => {
+    const element = canvasRef.current;
+    if (!element) return;
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      setSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  /* Peta baru dibuka: langsung dipaskan ke layar, dan garisnya digambar. */
+  useLayoutEffect(() => {
+    fitToView();
+    const id = requestAnimationFrame(drawEdges);
+    return () => cancelAnimationFrame(id);
+    // Sengaja hanya saat peta berganti — bukan setiap kali tata letak berubah,
+    // supaya tampilan tidak melompat saat pengguna sedang bekerja.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws.activeMap?.id]);
+
+  useLayoutEffect(() => {
+    drawEdges();
+  }, [drawEdges, view, ws.activeNodes]);
+
+  /* ── Menggeser latar kanvas ───────────────────────────────────────────── */
+  const onCanvasMouseDown = (event: React.MouseEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest(".node") || target.closest(".canvas-foot") || target.closest(".minimap")) return;
+    panRef.current = { x0: event.clientX, y0: event.clientY, px: view.x, py: view.y };
+    setPanning(true);
+  };
+
+  /* ── Menarik kartu dan menggeser latar ────────────────────────────────── */
+  useEffect(() => {
+    const move = (event: MouseEvent) => {
+      const grab = grabRef.current;
+      if (grab) {
+        const dx = event.clientX - grab.x0;
+        const dy = event.clientY - grab.y0;
+        // Ambang 3px: klik biasa (untuk memilih) tidak boleh dianggap tarikan.
+        if (!grab.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+        grab.moved = true;
+        grab.element.classList.add("moving");
+
+        // Dibagi zoom supaya kartu tetap mengikuti kursor pada perbesaran apa pun.
+        const x = grab.nx0 + dx / viewRef.current.z;
+        const y = grab.ny0 + dy / viewRef.current.z;
+        grab.element.style.left = `${x}px`;
+        grab.element.style.top = `${y}px`;
+        drawEdges();
+        return;
+      }
+
+      const pan = panRef.current;
+      if (!pan) return;
+      setView((current) => ({
+        ...current,
+        x: pan.px + (event.clientX - pan.x0),
+        y: pan.py + (event.clientY - pan.y0),
+      }));
+    };
+
+    const up = () => {
+      const grab = grabRef.current;
+      if (grab) {
+        if (grab.moved) {
+          const x = parseFloat(grab.element.style.left) || grab.node.x;
+          const y = parseFloat(grab.element.style.top) || grab.node.y;
+          // Ditandai terkunci: tata letak otomatis tidak akan memindahkannya lagi.
+          commit.current([{ id: grab.node.id, x, y }]);
+        }
+        grab.element.classList.remove("moving");
+        grabRef.current = null;
+      }
+      panRef.current = null;
+      setPanning(false);
+    };
+
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [drawEdges]);
+
+  const startGrab = (event: React.MouseEvent, node: IdeaNode, element: HTMLDivElement | null) => {
+    if (!element) return;
+    grabRef.current = {
+      node,
+      element,
+      x0: event.clientX,
+      y0: event.clientY,
+      nx0: parseFloat(element.style.left) || node.x,
+      ny0: parseFloat(element.style.top) || node.y,
+      moved: false,
+    };
+  };
+
+  /* ── Zoom dengan gulir tetikus ────────────────────────────────────────── */
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element) return;
+
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const mx = event.clientX - rect.left;
+      const my = event.clientY - rect.top;
+      setView((current) => {
+        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+        const z = clamp(current.z * factor);
+        const ratio = z / current.z;
+        return { z, x: mx - (mx - current.x) * ratio, y: my - (my - current.y) * ratio };
+      });
+    };
+
+    // Didaftarkan langsung (bukan lewat React) supaya bisa menahan gulir halaman.
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, []);
+
+  /* Zoom terhadap titik tengah — dipakai pintasan Ctrl +/− dan tombol ±. */
+  const zoomBy = useCallback((factor: number) => {
+    const element = canvasRef.current;
+    const rect = element?.getBoundingClientRect();
+    const mx = (rect?.width ?? 0) / 2;
+    const my = (rect?.height ?? 0) / 2;
+    setView((current) => {
+      const z = clamp(current.z * factor);
+      const ratio = z / current.z;
+      return { z, x: mx - (mx - current.x) * ratio, y: my - (my - current.y) * ratio };
+    });
+  }, []);
+
+  /* ── Pintasan papan ketik ─────────────────────────────────────────────── */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key;
+      // Diletakkan sebelum pemeriksaan "sedang menulis" supaya Ctrl +/− tetap
+      // bekerja walau kursor sedang di kotak judul atau penjelasan.
+      if (key === "-" || key === "_" || key === "Subtract") {
+        event.preventDefault();
+        zoomBy(1 / 1.18);
+      } else if (key === "=" || key === "+" || key === "Add") {
+        event.preventDefault();
+        zoomBy(1.18);
+      } else if (key === "0") {
+        event.preventDefault();
+        fitToView();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomBy, fitToView]);
+
+  /* ── Peta kecil di pojok ──────────────────────────────────────────────── */
+  const minimap = useMemo(() => {
+    if (nodes.length === 0) return null;
+    const pad = 14;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    nodes.forEach((node) => {
+      minX = Math.min(minX, node.x);
+      minY = Math.min(minY, node.y);
+      maxX = Math.max(maxX, node.x + CARD_W);
+      maxY = Math.max(maxY, node.y + 34);
+    });
+    const boxW = Math.max(1, maxX - minX);
+    const boxH = Math.max(1, maxY - minY);
+    const scale = Math.min((184 - pad * 2) / boxW, (124 - pad * 2) / boxH);
+    const ox = pad + ((184 - pad * 2) - boxW * scale) / 2;
+    const oy = pad + ((124 - pad * 2) - boxH * scale) / 2;
+    const toMini = (x: number, y: number): [number, number] => [
+      ox + (x - minX) * scale,
+      oy + (y - minY) * scale,
+    ];
+
+    const viewX1 = (0 - view.x) / view.z;
+    const viewY1 = (0 - view.y) / view.z;
+    const viewX2 = (size.w - view.x) / view.z;
+    const viewY2 = (size.h - view.y) / view.z;
+    const [vx1, vy1] = toMini(viewX1, viewY1);
+    const [vx2, vy2] = toMini(viewX2, viewY2);
+
+    return (
+      <>
+        {nodes.map((node) => {
+          const [x, y] = toMini(node.x, node.y);
+          return (
+            <rect
+              key={node.id}
+              x={x}
+              y={y}
+              width={Math.max(3, 212 * scale)}
+              height={Math.max(2.5, 34 * scale)}
+              rx="1.5"
+              fill={node.color ?? "#8a857e"}
+              opacity={node.id === ws.activeNodeId ? 0.95 : 0.42}
+            />
+          );
+        })}
+        <rect
+          x={vx1}
+          y={vy1}
+          width={Math.max(4, vx2 - vx1)}
+          height={Math.max(4, vy2 - vy1)}
+          rx="2"
+          fill="none"
+          stroke="#8a857e"
+          strokeWidth="1"
+          strokeDasharray="3 2"
+        />
+      </>
+    );
+  }, [nodes, view, size, ws.activeNodeId]);
+
+  return (
+    <div
+      className={"canvas" + (panning ? " grabbing" : "")}
+      ref={canvasRef}
+      onMouseDown={onCanvasMouseDown}
+      style={{
+        backgroundSize: `${22 * view.z}px ${22 * view.z}px`,
+        backgroundPosition: `${view.x}px ${view.y}px`,
+      }}
+    >
+      <div className="hint">{t("canvas.hint")}</div>
+
+      <div
+        className="world"
+        ref={worldRef}
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
+      >
+        <svg className="edges" ref={edgesRef} width="4000" height="3000" />
+        {nodes.map((node) => (
+          <NodeCard
+            key={node.id}
+            node={node}
+            selected={node.id === ws.activeNodeId}
+            kids={kidsCount(node.id)}
+            onGrab={(event, element) => startGrab(event, node, element)}
+            onSelect={() => ws.selectNode(node.id)}
+            onToggleBody={() => ws.updateNode(node.id, { bodyHidden: !node.bodyHidden })}
+            onToggleKids={() => ws.updateNode(node.id, { isCollapsed: !node.isCollapsed })}
+            onAdd={() => ws.createNode(node.id)}
+          />
+        ))}
+        {ws.activeNodes.length === 0 && (
+          <p className="empty" style={{ position: "absolute", left: 340, top: 120 }}>
+            {t("empty.noBranches")}
+          </p>
+        )}
+      </div>
+
+      <div className="canvas-foot">
+        <button data-zoom="out" onClick={() => zoomBy(1 / 1.18)}>
+          −
+        </button>
+        <span className="zoombox">{Math.round(view.z * 100)}%</span>
+        <button data-zoom="in" onClick={() => zoomBy(1.18)}>
+          +
+        </button>
+        <button data-zoom="reset" onClick={fitToView}>
+          {t("head.fit")}
+        </button>
+        <button
+          data-zoom="arrange"
+          onClick={() => {
+            ws.arrange();
+            requestAnimationFrame(fitToView);
+          }}
+        >
+          {t("canvas.arrange")}
+        </button>
+      </div>
+
+      <div className="minimap">
+        <svg viewBox="0 0 184 124" preserveAspectRatio="xMidYMid meet">
+          {minimap}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function clamp(z: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+}

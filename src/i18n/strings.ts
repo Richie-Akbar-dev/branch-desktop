@@ -2,16 +2,15 @@
  * Kamus teks antarmuka.
  *
  * Tiga pilihan, dan ketiganya benar-benar berbeda:
- *
- *   id   — kalimat dan label berbahasa Indonesia sepenuhnya ("Semua Peta").
- *   mix  — kalimat Indonesia, istilah teknis tetap Inggris ("Semua Map",
- *          "Outline", "Tags"). Ini yang paling sering dipakai orang yang bekerja
- *          dengan perangkat lunak berbahasa Inggris, dan ini default-nya.
+ *   id   — seluruhnya bahasa Indonesia.
+ *   mix  — kalimat Indonesia, istilah teknis tetap Inggris. Ini default-nya.
  *   en   — seluruhnya bahasa Inggris.
  *
- * Cara menambah teks baru: tambahkan kunci di `en` lebih dulu. TypeScript akan
- * langsung menandai `id` dan `mix` sebagai tidak lengkap — jadi tidak akan ada
- * label yang tertinggal tanpa terjemahan tanpa kamu sadari.
+ * Cara menambah teks: tambahkan kunci di `en` LEBIH DULU. TypeScript akan
+ * langsung menandai `id` dan `mix` sebagai tidak lengkap, jadi tidak mungkin
+ * ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
+ *
+ * Isi kamus ini identik dengan yang sudah kamu setujui di prototipe HTML.
  */
 
 export type Lang = "id" | "mix" | "en";
@@ -19,172 +18,176 @@ export type Lang = "id" | "mix" | "en";
 export const LANGS: Lang[] = ["id", "mix", "en"];
 
 export const en = {
-  "boot.loading": "Preparing your workspace…",
-  "boot.errorTitle": "branch could not open",
-  "boot.errorHint": "Copy the message above — the first line is usually the cause.",
-
-  "nav.allMaps": "All Maps",
-  "nav.favorites": "Favorites",
-  "nav.archive": "Archive",
-  "nav.settings": "Settings",
-  "nav.newMap": "+ New Map",
-
-  "empty.noMaps": "Nothing here yet.",
-  "empty.noBranches": "This map is still empty.",
-  "empty.pickBranch": "Pick a branch to read and edit its explanation.",
-  "empty.pickMapTitle": "Pick or create a map",
-  "empty.pickMapBody":
-    "Every map is one canvas of ideas: a single central idea with branches beneath it.",
-
-  "map.untitled": "Untitled Map",
-  "node.newBranch": "New Branch",
-  "node.centralIdea": "Central Idea",
-  "node.untitled": "Untitled branch",
-
-  "head.newCentral": "+ Central Idea",
-  "head.favorite": "☆ Favorite",
-  "head.favorited": "★ Favorite",
-  "head.archive": "Archive",
-  "head.restore": "Restore",
-  "head.duplicate": "Duplicate",
-
-  "pane.outline": "Outline",
-  "pane.addBranch": "+ Branch",
-
-  "detail.coreIdea": "Core idea",
-  "detail.explanation": "Full explanation",
-  "detail.explanationPlaceholder": "Write the whole thought out here…",
-  "detail.color": "Color",
-  "detail.delete": "Delete branch",
-
-  "confirm.deleteBranchTitle": "Delete branch",
-  "confirm.deleteBranch":
-    'Delete "{title}" along with every branch underneath it? This cannot be undone.',
-
-  "badge.sample": "sample",
-
-  "settings.title": "Settings",
-  "settings.subtitle": "Preferences and where your ideas are kept.",
-  "settings.language": "Language",
-  "settings.languageHelp":
-    "Mixed keeps Indonesian sentences while leaving technical terms in English.",
-  "settings.langId": "Indonesia",
-  "settings.langMix": "Mixed",
-  "settings.langEn": "English",
-  "settings.data": "Your data",
-  "settings.dbPath": "Database file",
-  "settings.stats": "Contents",
-  "settings.statMaps": "maps",
-  "settings.statNodes": "branches",
-  "settings.statTags": "tags",
-  "settings.samples": "Sample data",
-  "settings.samplesHelp":
-    "The sample maps are here to show what the app can do. Remove them whenever you are ready.",
-  "settings.removeSamples": "Remove sample maps",
-  "settings.reseedSamples": "Restore sample maps",
-  "settings.removed": "{count} sample maps removed.",
-  "settings.restored": "{count} sample maps restored.",
-  "settings.aboutTitle": "About",
-  "settings.aboutBody":
-    "branch keeps everything on this laptop. Nothing is uploaded anywhere, and the app works without an internet connection.",
+"nav.allMaps":"All Maps", "nav.favorites":"Favorites", "nav.tags":"Tags",
+  "nav.archive":"Archive", "nav.settings":"Settings", "nav.newMap":"+ New Map",
+  "side.maps":"Maps", "empty.noMaps":"Nothing here yet.", "empty.noBranches":"This map is still empty.",
+  "mode.canvas":"Canvas", "mode.outline":"Outline",
+  "head.newCentral":"+ Central Idea", "head.favorite":"☆ Favorite", "head.favorited":"★ Favorite",
+  "head.archive":"Archive", "head.restore":"Restore", "head.duplicate":"Duplicate",
+  "head.fit":"Fit", "head.search":"Search",
+  "pane.addBranch":"+ Branch",
+  "detail.coreIdea":"Core idea", "detail.explanation":"Full explanation",
+  "detail.placeholder":"Write the whole thought out here…", "detail.color":"Color", "detail.tags":"Tags",
+  "detail.delete":"Delete branch", "detail.pick":"Pick a branch to read and edit its explanation.",
+  "detail.parent":"Parent", "detail.root":"central idea", "detail.noParent":"-",
+  "rt.bold":"Bold", "rt.italic":"Italic", "rt.ul":"Bullet list", "rt.ol":"Numbered list",
+  "rt.link":"Link", "rt.clear":"Clear formatting",
+  "search.placeholder":"Search every title, explanation and tag…",
+  "search.empty":"No matches.", "search.hint":"↑↓ to move · Enter to open · Esc to close",
+"search.in":"in", "search.inTitle":"title", "search.inBody":"explanation", "search.inTag":"tag",
+  "detail.addTag":"+ tag", "detail.removeTag":"Remove tag",
+  "outline.up":"Move up", "outline.down":"Move down",
+  "settings.title":"Settings", "settings.sub":"Preferences and where your ideas are kept.",
+  "settings.language":"Language", "settings.languageHelp":"Mixed keeps Indonesian sentences while leaving technical terms in English.",
+  "settings.langId":"Indonesia", "settings.langMix":"Mixed", "settings.langEn":"English",
+  "settings.data":"Your data", "settings.dbPath":"Database file", "settings.stats":"Contents",
+  "settings.maps":"maps", "settings.nodes":"branches", "settings.tags":"tags",
+  "settings.samples":"Sample data", "settings.samplesHelp":"The sample maps show what the app can do. Remove them whenever you are ready; the layouts and behaviour stay exactly the same.",
+  "settings.removeSamples":"Remove sample maps", "settings.reseed":"Restore sample maps",
+  "settings.about":"About",
+  "settings.aboutBody":"branch keeps everything on this laptop. Nothing is uploaded anywhere, and the app works without an internet connection.",
+  "settings.offline":"Works offline",
+  "lib.searchPlaceholder":"Search maps and folders…",
+  "lib.sizeLarge":"Large icons", "lib.sizeMedium":"Medium icons", "lib.sizeSmall":"Small icons",
+  "lib.sortName":"Name", "lib.sortUpdated":"Last changed", "lib.sort":"Sort",
+  "lib.newFolder":"+ Folder", "lib.folderEmpty":"Empty",
+  "lib.folderCount":"{n} maps", "lib.mapMeta":"{n} branches",
+  "lib.status":"{f} folders · {m} maps",
+  "lib.empty":"This folder is empty. Create a map, or drag one in here.",
+  "lib.dropHere":"Drop here",
+  "lib.back":"All Maps", "lib.dragHint":"Drag a map onto a folder to move it",
+  "lib.folderName":"Folder name",
+  "lib.inFolder":"in {name}",
+  "menu.newMapHere":"New map here",
+  "menu.open":"Open", "menu.rename":"Rename", "menu.duplicate":"Duplicate",
+  "menu.move":"Move to folder…", "menu.archive":"Archive", "menu.restore":"Restore",
+  "menu.delete":"Delete", "menu.deleteFolder":"Delete folder",
+  "dialog.save":"Save", "dialog.moveTitle":"Move to folder",
+  "dialog.rootLabel":"All Maps (no folder)",
+  "dialog.deleteFolder":"Delete \u201c{name}\u201d? The maps inside stay, they only move back to All Maps.",
+  "toast.renamed":"Renamed", "toast.moved":"Moved", "toast.folderNew":"Folder created",
+  "toast.folderDeleted":"Folder deleted", "toast.mapDeleted":"Map deleted",
+  "boot.loading":"Getting your database ready…",
+  "boot.errorTitle":"branch could not start",
+  "boot.errorHint":"Close the app and open it again. If it keeps happening, the database file may need to be removed from the path shown in Settings.",
+  "map.titleLabel":"Map title",
+  "ribbon":"Interface prototype. Everything here is clickable, but the data is a demo and nothing is saved.",
+  "badge.sample":"sample", "toast.duplicated":"Map duplicated",
+  "empty.pickMapTitle":"Pick or create a map",
+  "empty.pickMapBody":"Every map is one canvas of ideas: a single central idea with branches beneath it.",
+  "confirmDelete":'Delete "{title}" along with every branch underneath it? This cannot be undone.',
+  "node.untitled":"Untitled branch", "node.centralIdea":"Central Idea",
+  "node.newBranch":"New Branch",
+  "map.untitled":"Untitled Map", "map.copySuffix":"(copy)",
+  "toast.cycle":"A branch cannot be moved into its own descendant.",
+  "dialog.cancel":"Cancel", "dialog.delete":"Delete", "confirmDeleteTitle":"Delete branch",
+  "dialog.linkTitle":"Add a link", "dialog.linkOk":"Add link", "dialog.linkUrl":"Address",
+  "dialog.linkBad":"Enter an address starting with http.",
+  "toast.newMap":"New map created", "toast.archived":"Map archived", "toast.restored":"Map restored",
+  "toast.fav":"Added to favorites", "toast.unfav":"Removed from favorites",
+  "toast.deleted":"Branch deleted", "toast.branch":"Branch added",
+  "toast.samplesRemoved":"{n} sample maps removed", "toast.samplesBack":"{n} sample maps restored",
+  "toast.lang":"Language changed", "toast.noRoot":"Add a central idea first",
+  "outline.hint":"Drag a branch onto another to move it. Use ↑↓ to reorder.",
+  "canvas.hint":"Drag a card to move it · drag the background to pan · scroll or Ctrl +/− to zoom · double-click a card to hide its branches",
+  "canvas.arrange":"Arrange",
+  "node.hideBody":"Hide description", "node.showBody":"Show description",
+  "node.hideKids":"Hide branches", "node.showKids":"Show branches",
+  "toast.arranged":"Positions arranged",
+  "node.count":"{n} branches"
 } as const;
 
 export type StringKey = keyof typeof en;
 
 export const id: Record<StringKey, string> = {
-  "boot.loading": "Menyiapkan ruang kerja…",
-  "boot.errorTitle": "branch tidak bisa dibuka",
-  "boot.errorHint": "Salin pesan di atas — biasanya penyebabnya ada di baris pertama.",
-
-  "nav.allMaps": "Semua Peta",
-  "nav.favorites": "Favorit",
-  "nav.archive": "Arsip",
-  "nav.settings": "Pengaturan",
-  "nav.newMap": "+ Peta Baru",
-
-  "empty.noMaps": "Belum ada apa pun di sini.",
-  "empty.noBranches": "Peta ini masih kosong.",
-  "empty.pickBranch": "Pilih satu cabang untuk membaca dan menyunting penjelasannya.",
-  "empty.pickMapTitle": "Pilih atau buat peta",
-  "empty.pickMapBody":
-    "Setiap peta adalah satu kanvas ide: satu ide pusat dengan cabang-cabang di bawahnya.",
-
-  "map.untitled": "Peta Tanpa Judul",
-  "node.newBranch": "Cabang Baru",
-  "node.centralIdea": "Ide Pusat",
-  "node.untitled": "Cabang tanpa judul",
-
-  "head.newCentral": "+ Ide Pusat",
-  "head.favorite": "☆ Favorit",
-  "head.favorited": "★ Favorit",
-  "head.archive": "Arsipkan",
-  "head.restore": "Kembalikan",
-  "head.duplicate": "Duplikat",
-
-  "pane.outline": "Kerangka",
-  "pane.addBranch": "+ Cabang",
-
-  "detail.coreIdea": "Inti ide",
-  "detail.explanation": "Penjelasan lengkap",
-  "detail.explanationPlaceholder": "Tulis seluruh gagasannya di sini…",
-  "detail.color": "Warna",
-  "detail.delete": "Hapus cabang",
-
-  "confirm.deleteBranchTitle": "Hapus cabang",
-  "confirm.deleteBranch":
-    'Hapus "{title}" beserta seluruh cabang di bawahnya? Tindakan ini tidak bisa dibatalkan.',
-
-  "badge.sample": "contoh",
-
-  "settings.title": "Pengaturan",
-  "settings.subtitle": "Preferensi dan tempat idemu disimpan.",
-  "settings.language": "Bahasa",
-  "settings.languageHelp":
-    "Campuran memakai kalimat Indonesia dengan istilah teknis tetap Inggris.",
-  "settings.langId": "Indonesia",
-  "settings.langMix": "Campuran",
-  "settings.langEn": "Inggris",
-  "settings.data": "Datamu",
-  "settings.dbPath": "Berkas database",
-  "settings.stats": "Isi",
-  "settings.statMaps": "peta",
-  "settings.statNodes": "cabang",
-  "settings.statTags": "tag",
-  "settings.samples": "Data contoh",
-  "settings.samplesHelp":
-    "Peta contoh ada di sini untuk menunjukkan apa yang bisa dilakukan aplikasi. Hapus kapan saja kamu siap.",
-  "settings.removeSamples": "Hapus peta contoh",
-  "settings.reseedSamples": "Kembalikan peta contoh",
-  "settings.removed": "{count} peta contoh dihapus.",
-  "settings.restored": "{count} peta contoh dipulihkan.",
-  "settings.aboutTitle": "Tentang",
-  "settings.aboutBody":
-    "branch menyimpan semuanya di laptop ini. Tidak ada yang dikirim ke mana pun, dan aplikasi tetap bekerja tanpa koneksi internet.",
+"nav.allMaps":"Semua Peta", "nav.favorites":"Favorit", "nav.tags":"Tag",
+  "nav.archive":"Arsip", "nav.settings":"Pengaturan", "nav.newMap":"+ Peta Baru",
+  "side.maps":"Peta", "empty.noMaps":"Belum ada apa pun di sini.", "empty.noBranches":"Peta ini masih kosong.",
+  "mode.canvas":"Kanvas", "mode.outline":"Kerangka",
+  "head.newCentral":"+ Ide Pusat", "head.favorite":"☆ Favorit", "head.favorited":"★ Favorit",
+  "head.archive":"Arsipkan", "head.restore":"Kembalikan", "head.duplicate":"Duplikat",
+  "head.fit":"Rapikan", "head.search":"Cari",
+  "pane.addBranch":"+ Cabang",
+  "detail.coreIdea":"Inti ide", "detail.explanation":"Penjelasan lengkap",
+  "detail.placeholder":"Tulis seluruh gagasannya di sini…", "detail.color":"Warna", "detail.tags":"Tag",
+  "detail.delete":"Hapus cabang", "detail.pick":"Pilih satu cabang untuk membaca dan menyunting penjelasannya.",
+  "detail.parent":"Induk", "detail.root":"ide pusat", "detail.noParent":"-",
+  "rt.bold":"Tebal", "rt.italic":"Miring", "rt.ul":"Daftar butir", "rt.ol":"Daftar nomor",
+  "rt.link":"Tautan", "rt.clear":"Hapus format",
+  "search.placeholder":"Cari di semua judul, penjelasan, dan tag…",
+  "search.empty":"Tidak ada yang cocok.", "search.hint":"↑↓ pindah · Enter buka · Esc tutup",
+"search.in":"di", "search.inTitle":"judul", "search.inBody":"penjelasan", "search.inTag":"tag",
+  "detail.addTag":"+ tag", "detail.removeTag":"Hapus tag",
+  "outline.up":"Naikkan", "outline.down":"Turunkan",
+  "settings.title":"Pengaturan", "settings.sub":"Preferensi dan tempat idemu disimpan.",
+  "settings.language":"Bahasa", "settings.languageHelp":"Campuran memakai kalimat Indonesia dengan istilah teknis tetap Inggris.",
+  "settings.langId":"Indonesia", "settings.langMix":"Campuran", "settings.langEn":"Inggris",
+  "settings.data":"Datamu", "settings.dbPath":"Berkas database", "settings.stats":"Isi",
+  "settings.maps":"peta", "settings.nodes":"cabang", "settings.tags":"tag",
+  "settings.samples":"Data contoh", "settings.samplesHelp":"Peta contoh ada di sini untuk menunjukkan apa yang bisa dilakukan aplikasi. Hapus kapan saja kamu siap.",
+  "settings.removeSamples":"Hapus peta contoh", "settings.reseed":"Kembalikan peta contoh",
+  "settings.about":"Tentang",
+  "settings.aboutBody":"branch menyimpan semuanya di laptop ini. Tidak ada yang dikirim ke mana pun, dan aplikasi tetap bekerja tanpa koneksi internet.",
+  "settings.offline":"Bekerja tanpa internet",
+  "lib.searchPlaceholder":"Cari map dan folder…",
+  "lib.sizeLarge":"Ikon besar", "lib.sizeMedium":"Ikon sedang", "lib.sizeSmall":"Ikon kecil",
+  "lib.sortName":"Nama", "lib.sortUpdated":"Terakhir diubah", "lib.sort":"Urutkan",
+  "lib.newFolder":"+ Folder", "lib.folderEmpty":"Kosong",
+  "lib.folderCount":"{n} map", "lib.mapMeta":"{n} cabang",
+  "lib.status":"{f} folder · {m} map",
+  "lib.empty":"Folder ini kosong. Buat map baru, atau tarik map ke sini.",
+  "lib.dropHere":"Lepaskan di sini",
+  "lib.back":"Semua Map", "lib.dragHint":"Tarik map ke folder untuk memindahkannya",
+  "lib.folderName":"Nama folder",
+  "lib.inFolder":"di {name}",
+  "menu.newMapHere":"Map baru di sini",
+  "menu.open":"Buka", "menu.rename":"Ganti nama", "menu.duplicate":"Duplikat",
+  "menu.move":"Pindahkan ke folder…", "menu.archive":"Arsipkan", "menu.restore":"Kembalikan",
+  "menu.delete":"Hapus", "menu.deleteFolder":"Hapus folder",
+  "dialog.save":"Simpan", "dialog.moveTitle":"Pindahkan ke folder",
+  "dialog.rootLabel":"Semua Map (tanpa folder)",
+  "dialog.deleteFolder":"Hapus \u201c{name}\u201d? Map di dalamnya tetap ada, hanya kembali ke Semua Map.",
+  "toast.renamed":"Nama diubah", "toast.moved":"Dipindahkan", "toast.folderNew":"Folder dibuat",
+  "toast.folderDeleted":"Folder dihapus", "toast.mapDeleted":"Map dihapus",
+  "boot.loading":"Menyiapkan database…",
+  "boot.errorTitle":"branch gagal dijalankan",
+  "boot.errorHint":"Tutup aplikasi lalu buka lagi. Kalau tetap terjadi, berkas database mungkin perlu dihapus dari lokasi yang ditampilkan di Pengaturan.",
+  "map.titleLabel":"Judul peta",
+  "ribbon":"Prototipe antarmuka. Semua bisa diklik, tapi datanya contoh dan tidak ada yang tersimpan.",
+  "badge.sample":"contoh", "toast.duplicated":"Peta diduplikat",
+  "empty.pickMapTitle":"Pilih atau buat peta",
+  "empty.pickMapBody":"Setiap peta adalah satu kanvas ide: satu ide pusat dengan cabang-cabang di bawahnya.",
+  "confirmDelete":'Hapus "{title}" beserta seluruh cabang di bawahnya? Tindakan ini tidak bisa dibatalkan.',
+  "node.untitled":"Cabang tanpa judul", "node.centralIdea":"Ide Pusat",
+  "node.newBranch":"Cabang Baru",
+  "map.untitled":"Peta Tanpa Judul", "map.copySuffix":"(salinan)",
+  "toast.cycle":"Cabang tidak bisa dipindahkan ke dalam cabang turunannya sendiri.",
+  "dialog.cancel":"Batal", "dialog.delete":"Hapus", "confirmDeleteTitle":"Hapus cabang",
+  "dialog.linkTitle":"Tambah tautan", "dialog.linkOk":"Tambah tautan", "dialog.linkUrl":"Alamat",
+  "dialog.linkBad":"Masukkan alamat yang diawali http.",
+  "toast.newMap":"Peta baru dibuat", "toast.archived":"Peta diarsipkan", "toast.restored":"Peta dikembalikan",
+  "toast.fav":"Ditambahkan ke favorit", "toast.unfav":"Dihapus dari favorit",
+  "toast.deleted":"Cabang dihapus", "toast.branch":"Cabang ditambahkan",
+  "toast.samplesRemoved":"{n} peta contoh dihapus", "toast.samplesBack":"{n} peta contoh dipulihkan",
+  "toast.lang":"Bahasa diganti", "toast.noRoot":"Buat ide pusat dulu",
+  "outline.hint":"Tarik satu cabang ke cabang lain untuk memindahkannya. Pakai ↑↓ untuk mengurutkan.",
+  "canvas.hint":"Tarik kartu untuk memindahkannya · tarik latar untuk menggeser · gulir atau Ctrl +/− untuk zoom · klik ganda untuk menyembunyikan cabangnya",
+  "canvas.arrange":"Susun ulang",
+  "node.hideBody":"Sembunyikan penjelasan", "node.showBody":"Tampilkan penjelasan",
+  "node.hideKids":"Sembunyikan cabang", "node.showKids":"Tampilkan cabang",
+  "toast.arranged":"Posisi disusun ulang",
+  "node.count":"{n} cabang"
 };
 
 /**
  * Kunci yang tetap berbahasa Inggris di mode Campuran.
- * Inilah yang membuat "Campuran" punya arti — tanpa daftar ini, mode itu hanya
- * duplikat dari mode Indonesia.
+ * Daftar inilah yang membuat mode Campuran punya arti — tanpa ini, mode itu
+ * hanya duplikat dari mode Indonesia.
  */
 const TECHNICAL: ReadonlySet<StringKey> = new Set<StringKey>([
-  "nav.allMaps",
-  "nav.newMap",
-  "node.newBranch",
-  "node.centralIdea",
-  "pane.outline",
-  "pane.addBranch",
-  "settings.title",
-  "settings.subtitle",
-  "settings.stats",
-  "settings.statMaps",
-  "settings.statNodes",
-  "settings.statTags",
-  "settings.dbPath",
-  "settings.samples",
-  "settings.removeSamples",
-  "settings.reseedSamples",
-  "detail.coreIdea",
+"nav.allMaps","nav.newMap","mode.canvas","mode.outline","pane.addBranch",
+  "detail.coreIdea","settings.title","settings.stats","side.maps",
+  "settings.maps","settings.nodes","settings.tags","settings.removeSamples","settings.reseed"
 ]);
 
 export const mix: Record<StringKey, string> = Object.fromEntries(

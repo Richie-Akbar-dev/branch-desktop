@@ -10,10 +10,19 @@ use std::{path::PathBuf, sync::Mutex, time::SystemTime};
 
 /// Migrasi tertanam di dalam binary. Tidak ada file .sql yang perlu ikut dikirim.
 /// Urutan array ini adalah urutan penerapannya.
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_initial",
-    include_str!("../migrations/0001_initial.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_initial",
+        include_str!("../migrations/0001_initial.sql"),
+    ),
+    (
+        // Folder untuk dasbor, plus dua penanda pada cabang: `pinned` (kartu
+        // yang sudah ditarik pengguna) dan `body_hidden` (penjelasan yang
+        // disembunyikan tanpa menyembunyikan cabangnya).
+        "0002_folders_and_flags",
+        include_str!("../migrations/0002_folders_and_flags.sql"),
+    ),
+];
 
 /// Koneksi tunggal yang hidup selama aplikasi berjalan.
 ///
