@@ -22,6 +22,12 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_folders_and_flags",
         include_str!("../migrations/0002_folders_and_flags.sql"),
     ),
+    (
+        // Warna map di dasbor. Ditambahkan setelah skema React memakainya —
+        // tanpa ini setiap penyimpanan map gagal: "no such column: color".
+        "0003_maps_color",
+        include_str!("../migrations/0003_maps_color.sql"),
+    ),
 ];
 
 /// Koneksi tunggal yang hidup selama aplikasi berjalan.

@@ -116,11 +116,14 @@ const SEED: Array<{
   color: string;
   tags: string[];
   body: string;
+  /** Satu map contoh ditandai favorit supaya filter "Favorit" tidak kosong. */
+  favorite?: boolean;
   children: SeedBranch[];
 }> = [
   {
     folder: "f-bisnis",
     title: "Launch My Coffee Shop",
+    favorite: true,
     summary: "Membuka kedai kopi kecil dalam enam bulan — konsep, lokasi, menu, biaya, pemasaran.",
     color: "#c98a5b",
     tags: ["bisnis", "2026"],
@@ -220,15 +223,37 @@ export async function insertSamples(repo: LocalRepository): Promise<number> {
     folderIds[folder.ref] = created.id;
   }
 
-  for (const sample of SEED) {
+  const base = Date.now();
+
+  for (const [index, sample] of SEED.entries()) {
     const map = await repo.createMap({
       title: sample.title,
       summary: sample.summary,
       isSample: true,
       folderId: sample.folder ? (folderIds[sample.folder] ?? null) : null,
       color: sample.color,
+      isFavorite: sample.favorite === true,
+      // Waktunya dibedakan supaya urutan "Terakhir diubah" benar-benar terlihat.
+      createdAt: base - index * 86_400_000,
+      updatedAt: base - index * 2_600_000,
     });
-    await insertBranches(repo, map.id, null, sample.children, 0, 0);
+    /* Ide pusatnya lebih dulu: satu cabang berisi judul dan penjelasan peta itu
+       sendiri. Ini bagian dari rancangan, bukan hiasan — tanpa ide pusat, kanvas
+       dimulai tanpa titik yang menjelaskan seluruh peta. */
+    const center = await repo.createNode({
+      mapId: map.id,
+      parentId: null,
+      title: sample.title,
+      body: sample.body,
+      color: sample.color,
+      x: 0,
+      y: 0,
+    });
+    if (sample.tags.length > 0) {
+      await repo.setNodeTags(center.id, sample.tags);
+    }
+
+    await insertBranches(repo, map.id, center.id, sample.children, 1, 0);
   }
 
   return SEED.length;

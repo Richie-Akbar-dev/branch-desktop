@@ -70,6 +70,11 @@ export function Library() {
     y: number;
   } | null>(null);
 
+  /* Umpan balik saat map ditarik: kartu yang ditarik memudar, wadah di bawah
+     kursor diberi tanda. Tanpa ini, tarikan terasa seperti tidak terjadi apa-apa. */
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
   useEffect(() => {
     if (!menu) return;
     const close = (event: MouseEvent) => {
@@ -97,12 +102,26 @@ export function Library() {
     </button>
   );
 
-  function dropOn(targetFolderId: string | null) {
+  /** Melepas map ke sebuah wadah: folder, map lain, atau remah roti. */
+  function dropOn(target: string | null) {
     return (event: React.DragEvent) => {
       event.preventDefault();
-      const mapId = event.dataTransfer.getData("text/plain");
+      event.stopPropagation();
+      const mapId = event.dataTransfer.getData("text/plain") || draggingId;
+      setDropTarget(null);
+      setDraggingId(null);
       if (!mapId) return;
-      ws.moveMapToFolder(mapId, targetFolderId);
+      ws.moveMapToFolder(mapId, target);
+    };
+  }
+
+  /** Menandai wadah yang sedang dilewati tarikan. */
+  function hoverOn(target: string) {
+    return (event: React.DragEvent) => {
+      if (!draggingId) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      if (dropTarget !== target) setDropTarget(target);
     };
   }
 
@@ -110,7 +129,13 @@ export function Library() {
     <div className="library">
       {/* ── Bilah perkakas ─────────────────────────────────────────────── */}
       <div className="lib-bar">
-        <div className="crumbs">
+        <div
+          className={"crumbs" + (dropTarget === "crumbs" ? " drop-target" : "")}
+          onDragOver={hoverOn("crumbs")}
+          onDragLeave={() => setDropTarget((current) => (current === "crumbs" ? null : current))}
+          onDrop={dropOn(null)}
+          title={t("lib.dropHere")}
+        >
           {crossFolder ? (
             <span className="here">{title}</span>
           ) : (
@@ -185,14 +210,17 @@ export function Library() {
               return (
                 <div
                   key={folder.id}
-                  className="item fld"
+                  className={"item fld" + (dropTarget === folder.id ? " drop" : "")}
                   title={folder.name}
                   onClick={() => {
                     ws.setFolderId(folder.id);
                     ws.setLibQuery("");
                   }}
                   onDoubleClick={() => ws.renameFolder(folder.id, folder.name)}
-                  onDragOver={(event) => event.preventDefault()}
+                  onDragOver={hoverOn(folder.id)}
+                  onDragLeave={() =>
+                    setDropTarget((current) => (current === folder.id ? null : current))
+                  }
                   onDrop={dropOn(folder.id)}
                 >
                   <button
@@ -221,6 +249,19 @@ export function Library() {
                 key={map.id}
                 map={map}
                 showFolder={crossFolder}
+                branchCount={ws.nodes.filter((node) => node.mapId === map.id).length}
+                dragging={draggingId === map.id}
+                drop={dropTarget === map.id}
+                onDragStart={() => setDraggingId(map.id)}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDropTarget(null);
+                }}
+                onDragOver={hoverOn(map.id)}
+                onDragLeave={() =>
+                  setDropTarget((current) => (current === map.id ? null : current))
+                }
+                onDrop={dropOn(map.folderId ?? null)}
                 onOpen={() => ws.openMap(map.id)}
                 onMenu={(x, y) => setMenu({ kind: "map", id: map.id, x, y })}
                 folderName={
@@ -250,34 +291,50 @@ function MapCard({
   map,
   showFolder,
   folderName,
+  branchCount,
+  dragging,
+  drop,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
   onOpen,
   onMenu,
 }: {
   map: IdeaMap;
   showFolder: boolean;
   folderName: string | null;
+  branchCount: number;
+  dragging: boolean;
+  drop: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOver: (event: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (event: React.DragEvent) => void;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }) {
   const { t, tf } = useI18n();
-  const ws = useWorkspace();
 
   return (
     <div
-      className="item mf"
+      className={"item mf" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
       title={map.title}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", map.id);
         event.dataTransfer.effectAllowed = "move";
+        onDragStart();
       }}
-      onDragOver={(event) => event.preventDefault()}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
       onDrop={(event) => {
         // Menjatuhkan map ke atas map lain = pindah ke folder map tujuan itu.
-        event.preventDefault();
-        const draggedId = event.dataTransfer.getData("text/plain");
-        if (!draggedId || draggedId === map.id) return;
-        ws.moveMapToFolder(draggedId, map.folderId ?? null);
+        if (event.dataTransfer.getData("text/plain") === map.id) return;
+        onDrop(event);
       }}
       onClick={onOpen}
     >
@@ -298,7 +355,7 @@ function MapCard({
       <span className="mt">
         {showFolder
           ? tf("lib.inFolder", { name: folderName ?? t("lib.back") })
-          : tf("lib.mapMeta", { n: ws.nodes.filter((node) => node.mapId === map.id).length })}
+          : tf("lib.mapMeta", { n: branchCount })}
         {map.isFavorite ? " · ★" : ""}
       </span>
     </div>
@@ -339,6 +396,7 @@ function ItemMenu({
             t("menu.deleteFolder"),
             tf("dialog.deleteFolder", { name: folder.name }),
             () => ws.deleteFolder(folder.id),
+            t("menu.deleteFolder"),
           ),
       ],
     );

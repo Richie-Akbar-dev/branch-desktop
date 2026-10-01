@@ -125,12 +125,22 @@ export class LocalRepository {
     return row ? toIdeaMap(row) : null;
   }
 
+  /**
+   * Membuat map baru.
+   *
+   * `createdAt` / `updatedAt` / `isFavorite` hanya diisi oleh data contoh:
+   * waktu yang berbeda-beda membuat urutan "Terakhir diubah" langsung terlihat
+   * sejak aplikasi pertama dibuka, bukan tampak seperti tidak bekerja.
+   */
   async createMap(input: {
     title: string;
     summary?: string;
     isSample?: boolean;
     folderId?: string | null;
     color?: string;
+    isFavorite?: boolean;
+    createdAt?: number;
+    updatedAt?: number;
   }): Promise<IdeaMap> {
     const timestamp = now();
     const total = await db.select({ id: maps.id }).from(maps);
@@ -138,13 +148,13 @@ export class LocalRepository {
       id: newId(),
       title: input.title.trim() || "Untitled map",
       summary: input.summary ?? "",
-      isFavorite: false,
+      isFavorite: input.isFavorite ?? false,
       isArchived: false,
       isSample: input.isSample ?? false,
       folderId: input.folderId ?? null,
       color: input.color ?? colorFor(total.length),
-      createdAt: timestamp,
-      updatedAt: timestamp,
+      createdAt: input.createdAt ?? timestamp,
+      updatedAt: input.updatedAt ?? timestamp,
     };
     await db.insert(maps).values(row);
     return toIdeaMap(row);
@@ -362,9 +372,20 @@ export class LocalRepository {
   }
 
   /** Menyimpan posisi beberapa kartu sekaligus setelah ditarik pengguna. */
-  async savePositions(positions: Array<{ id: string; x: number; y: number }>): Promise<void> {
+  /**
+   * Menyimpan posisi kartu di kanvas.
+   *
+   * `pinned = true` untuk kartu yang DITARIK pengguna: posisinya dikunci supaya
+   * tata letak otomatis tidak memindahkannya lagi. Untuk hasil tombol "Susun
+   * ulang", nilainya `false` — kalau tidak, semua kartu akan dianggap hasil
+   * tarikan dan tata letak berikutnya tidak pernah bisa merapikannya.
+   */
+  async savePositions(
+    positions: Array<{ id: string; x: number; y: number }>,
+    pinned = true,
+  ): Promise<void> {
     for (const item of positions) {
-      await db.update(nodes).set({ x: item.x, y: item.y, pinned: true }).where(eq(nodes.id, item.id));
+      await db.update(nodes).set({ x: item.x, y: item.y, pinned }).where(eq(nodes.id, item.id));
     }
   }
 

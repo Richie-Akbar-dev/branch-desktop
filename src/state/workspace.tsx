@@ -343,9 +343,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const moveMapToFolder = useCallback(
     (id: string, into: string | null) => {
       patchMap(id, { folderId: into });
-      say(t("toast.moved"));
+      // Tujuannya disebutkan supaya jelas pindah ke mana — sama seperti di prototipe.
+      const where = into
+        ? (folders.find((folder) => folder.id === into)?.name ?? t("nav.allMaps"))
+        : t("nav.allMaps");
+      say(`${t("toast.moved")} → ${where}`);
     },
-    [patchMap, say],
+    [folders, patchMap, say, t],
   );
 
   const deleteMap = useCallback(
@@ -480,7 +484,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setNodes((current) => {
       const next = applyToNodes(current, mapId, true);
       const inMap = next.filter((node) => node.mapId === mapId);
-      void repo.savePositions(inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })));
+      // `false`: hasil susun ulang bukan hasil tarikan, jadi jangan dikunci.
+      void repo.savePositions(
+        inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })),
+        false,
+      );
       return next;
     });
     say(t("toast.arranged"));

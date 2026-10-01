@@ -1,5 +1,8 @@
 node_modules/
 dist/
+
+# Berkas sementara saat menjalankan uji otomatis dari luar proyek.
+.uji/
 src-tauri/target/
 src-tauri/gen/
 
