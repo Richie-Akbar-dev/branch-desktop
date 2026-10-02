@@ -99,7 +99,7 @@ function Shell() {
         ) : ws.screen === "settings" ? (
           <SettingsView />
         ) : ws.screen === "workspace" && ws.activeMap ? (
-          <WorkspaceView onSearch={() => setSearchOpen(true)} />
+          <WorkspaceView />
         ) : (
           <Library />
         )}

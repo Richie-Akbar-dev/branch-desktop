@@ -89,7 +89,7 @@ export function Canvas() {
       const x2 = b.x;
       const y2 = b.y + b.h / 2;
       const dx = Math.max(34, (x2 - x1) * 0.52);
-      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color}" opacity="0.5"/>`;
+      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#8a857e"}" opacity="0.5"/>`;
     });
     svg.innerHTML = out;
   }, [ws.activeNodes]);
@@ -270,6 +270,31 @@ export function Canvas() {
   /* ── Pintasan papan ketik ─────────────────────────────────────────────── */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Delete: hapus cabang yang sedang dipilih (asal tidak sedang menulis)
+      if (event.key === "Delete") {
+        const active = document.activeElement;
+        const isTyping =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!isTyping && ws.activeNodeId) {
+          event.preventDefault();
+          const nodeId = ws.activeNodeId;
+          const node = ws.activeNodes.find((n) => n.id === nodeId);
+          if (node) {
+            ws.deleteNode(nodeId);
+          }
+        }
+        return;
+      }
+
+      // Ctrl / Cmd + M: tambah cabang baru di bawah cabang yang dipilih
+      if ((event.ctrlKey || event.metaKey) && event.key === "m") {
+        event.preventDefault();
+        ws.createNode(ws.activeNodeId);
+        return;
+      }
+
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key;
       // Diletakkan sebelum pemeriksaan "sedang menulis" supaya Ctrl +/− tetap
@@ -287,7 +312,7 @@ export function Canvas() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zoomBy, fitToView]);
+  }, [zoomBy, fitToView, ws]);
 
   /* ── Peta kecil di pojok ──────────────────────────────────────────────── */
   const minimap = useMemo(() => {
@@ -400,15 +425,6 @@ export function Canvas() {
         </button>
         <button data-zoom="reset" onClick={fitToView}>
           {t("head.fit")}
-        </button>
-        <button
-          data-zoom="arrange"
-          onClick={() => {
-            ws.arrange();
-            requestAnimationFrame(fitToView);
-          }}
-        >
-          {t("canvas.arrange")}
         </button>
       </div>
 

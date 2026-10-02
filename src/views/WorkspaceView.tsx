@@ -13,7 +13,7 @@ import { useWorkspace } from "@/state/workspace";
  * "← Semua Map" di kiri atas, dan nama folder asal peta ditampilkan di
  * sebelahnya supaya konteksnya tidak hilang.
  */
-export function WorkspaceView({ onSearch }: { onSearch: () => void }) {
+export function WorkspaceView() {
   const ws = useWorkspace();
   const { t, tf } = useI18n();
   const map = ws.activeMap;
@@ -21,16 +21,10 @@ export function WorkspaceView({ onSearch }: { onSearch: () => void }) {
 
   if (!map) return null;
 
-  const folder = ws.folders.find((item) => item.id === map.folderId) ?? null;
 
   return (
     <>
       <header className="ws-head">
-        <button className="back" onClick={ws.goLibrary}>
-          ← {t("lib.back")}
-        </button>
-        {folder && <span className="ws-crumb">/ {folder.name}</span>}
-
         <input
           className="ws-title"
           value={map.title}
@@ -39,18 +33,6 @@ export function WorkspaceView({ onSearch }: { onSearch: () => void }) {
         />
 
         <span className="ws-meta">{tf("node.count", { n: ws.activeNodes.length })}</span>
-
-        <div className="actions">
-          <button onClick={onSearch}>{t("head.search")}</button>
-          <button onClick={() => ws.createNode(null)}>{t("head.newCentral")}</button>
-          <button onClick={() => ws.toggleFavorite(map.id)}>
-            {map.isFavorite ? t("head.favorited") : t("head.favorite")}
-          </button>
-          <button onClick={() => ws.toggleArchive(map.id)}>
-            {map.isArchived ? t("head.restore") : t("head.archive")}
-          </button>
-          <button onClick={() => ws.duplicateMap(map.id)}>{t("head.duplicate")}</button>
-        </div>
       </header>
 
       <div className="panes">

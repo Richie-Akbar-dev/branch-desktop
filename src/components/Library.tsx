@@ -5,6 +5,20 @@ import { useWorkspace } from "@/state/workspace";
 import type { Folder, IconSize, IdeaMap, LibraryFilter } from "@/data/types";
 import type { StringKey } from "@/i18n";
 
+function formatDate(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday = d.getDate() === yesterday.getDate() && d.getMonth() === yesterday.getMonth() && d.getFullYear() === yesterday.getFullYear();
+  const time = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+  if (isToday) return `Hari ini ${time}`;
+  if (isYesterday) return `Kemarin ${time}`;
+  const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  return `${d.getDate()} ${months[d.getMonth()]}`;
+}
+
 /**
  * Dasbor — pengelompokan map ke dalam folder, seperti pengelola berkas.
  *
@@ -129,46 +143,8 @@ export function Library() {
     <div className="library">
       {/* ── Bilah perkakas ─────────────────────────────────────────────── */}
       <div className="lib-bar">
-        <div
-          className={"crumbs" + (dropTarget === "crumbs" ? " drop-target" : "")}
-          onDragOver={hoverOn("crumbs")}
-          onDragLeave={() => setDropTarget((current) => (current === "crumbs" ? null : current))}
-          onDrop={dropOn(null)}
-          title={t("lib.dropHere")}
-        >
-          {crossFolder ? (
-            <span className="here">{title}</span>
-          ) : (
-            <>
-              <button onClick={() => ws.setFolderId(null)}>{title}</button>
-              {path.map((folder, index) =>
-                index === path.length - 1 ? (
-                  <span key={folder.id} className="here">
-                    <span className="sep">/</span> {folder.name}
-                  </span>
-                ) : (
-                  <button key={folder.id} onClick={() => ws.setFolderId(folder.id)}>
-                    <span className="sep">/</span> {folder.name}
-                  </button>
-                ),
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="viewgrp">
-          {(["all", "favorites", "archive"] as LibraryFilter[]).map((key) => (
-            <button
-              key={key}
-              className={ws.filter === key ? "on" : ""}
-              onClick={() => {
-                ws.setFilter(key);
-                ws.setFolderId(null);
-              }}
-            >
-              {t(key === "all" ? "nav.allMaps" : key === "favorites" ? "nav.favorites" : "nav.archive")}
-            </button>
-          ))}
+        <div className="app-title-logo" style={{ fontSize: "1.2rem", fontWeight: "bold", padding: "0 12px" }}>
+          Branch
         </div>
 
         <input
@@ -179,17 +155,8 @@ export function Library() {
         />
 
         <div className="lib-tools">
-          <div className="viewgrp">
-            {sizeButton("large", "▦", "lib.sizeLarge")}
-            {sizeButton("medium", "▤", "lib.sizeMedium")}
-            {sizeButton("small", "▥", "lib.sizeSmall")}
-          </div>
           <button onClick={() => ws.setSort(ws.sort === "name" ? "updated" : "name")}>
             {t(ws.sort === "name" ? "lib.sortName" : "lib.sortUpdated")}
-          </button>
-          <button onClick={() => ws.createFolder(ws.folderId)}>{t("lib.newFolder")}</button>
-          <button className="primary" onClick={() => ws.createMap(ws.folderId)}>
-            {t("nav.newMap")}
           </button>
           <button onClick={ws.goSettings} title={t("nav.settings")}>
             ⚙
@@ -199,51 +166,27 @@ export function Library() {
 
       {/* ── Isi ────────────────────────────────────────────────────────── */}
       <div className="lib-body">
-        {folders.length === 0 && maps.length === 0 ? (
+        <div className="folder-tabs">
+          <button className={ws.folderId === null ? "active" : ""} onClick={() => { ws.setFolderId(null); ws.setLibQuery(""); }}>
+            Semua
+          </button>
+          {ws.folders.map((folder) => (
+            <button
+              key={folder.id}
+              className={ws.folderId === folder.id ? "active" : ""}
+              onClick={() => { ws.setFolderId(folder.id); ws.setLibQuery(""); }}
+            >
+              {folder.name}
+            </button>
+          ))}
+        </div>
+
+        {maps.length === 0 ? (
           <p className="empty" style={{ textAlign: "center", padding: "52px 20px" }}>
             {t("lib.empty")}
           </p>
         ) : (
-          <div className={`grid ${ws.iconSize}`}>
-            {folders.map((folder) => {
-              const count = countInFolder(folder.id, ws.folders, ws.maps);
-              return (
-                <div
-                  key={folder.id}
-                  className={"item fld" + (dropTarget === folder.id ? " drop" : "")}
-                  title={folder.name}
-                  onClick={() => {
-                    ws.setFolderId(folder.id);
-                    ws.setLibQuery("");
-                  }}
-                  onDoubleClick={() => ws.renameFolder(folder.id, folder.name)}
-                  onDragOver={hoverOn(folder.id)}
-                  onDragLeave={() =>
-                    setDropTarget((current) => (current === folder.id ? null : current))
-                  }
-                  onDrop={dropOn(folder.id)}
-                >
-                  <button
-                    className="dots"
-                    title="…"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setMenu({ kind: "folder", id: folder.id, x: event.clientX, y: event.clientY });
-                    }}
-                  >
-                    ⋯
-                  </button>
-                  <span className="ic" style={{ color: folder.color }}>
-                    <FolderIcon />
-                  </span>
-                  <span className="nm">{folder.name}</span>
-                  <span className="mt">
-                    {count === 0 ? t("lib.folderEmpty") : tf("lib.folderCount", { n: count })}
-                  </span>
-                </div>
-              );
-            })}
-
+          <div className="grid new-grid">
             {maps.map((map) => (
               <MapCard
                 key={map.id}
@@ -280,6 +223,9 @@ export function Library() {
         <span>{tf("lib.status", { f: folders.length, m: maps.length })}</span>
         <span className="grow" />
         <span>{t("lib.dragHint")}</span>
+        <button className="primary" style={{ marginLeft: 16 }} onClick={() => ws.createMap(ws.folderId)}>
+          {t("nav.newMap")}
+        </button>
       </div>
 
       {menu && <ItemMenu menu={menu} close={() => setMenu(null)} />}
@@ -320,7 +266,7 @@ function MapCard({
 
   return (
     <div
-      className={"item mf" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
+      className={"item new-card" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
       title={map.title}
       draggable
       onDragStart={(event) => {
@@ -332,32 +278,34 @@ function MapCard({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={(event) => {
-        // Menjatuhkan map ke atas map lain = pindah ke folder map tujuan itu.
         if (event.dataTransfer.getData("text/plain") === map.id) return;
         onDrop(event);
       }}
       onClick={onOpen}
+      style={{ backgroundColor: map.color ? `${map.color}22` : undefined }}
     >
-      <button
-        className="dots"
-        title="…"
-        onClick={(event) => {
-          event.stopPropagation();
-          onMenu(event.clientX, event.clientY);
-        }}
-      >
-        ⋯
-      </button>
-      <span className="ic" style={{ color: map.color ?? "#8a857e" }}>
-        <FileIcon />
-      </span>
-      <span className="nm">{map.title}</span>
-      <span className="mt">
-        {showFolder
-          ? tf("lib.inFolder", { name: folderName ?? t("lib.back") })
-          : tf("lib.mapMeta", { n: branchCount })}
-        {map.isFavorite ? " · ★" : ""}
-      </span>
+      <div className="card-top">
+        <span className="nm">{map.title}</span>
+        <button
+          className="dots"
+          title="…"
+          onClick={(event) => {
+            event.stopPropagation();
+            onMenu(event.clientX, event.clientY);
+          }}
+        >
+          ⋯
+        </button>
+      </div>
+      <div className="card-mid">
+        <span className="summary">{map.summary || tf("lib.mapMeta", { n: branchCount })}</span>
+      </div>
+      <div className="card-bot">
+        <span className="date">{formatDate(map.updatedAt)}</span>
+        <span className="ic">
+          <FileIcon />
+        </span>
+      </div>
     </div>
   );
 }

@@ -43,7 +43,7 @@
   .empty{color:var(--muted);font-size:13.5px;padding:10px 8px;line-height:1.6}
 
   /* ---------------------------------------------------------- workspace */
-  .workspace{display:flex;flex-direction:column;overflow:hidden;position:relative}
+  .workspace{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
 
   .ribbon{background:#fdf6ee;border-bottom:1px solid #f0e2d2;padding:7px 16px;font-size:12.5px;
     color:#8a6b4a;display:flex;align-items:center;gap:9px}
@@ -295,6 +295,111 @@
   .lib-foot{padding:8px 18px;border-top:1px solid var(--line);background:#fbfaf8;font-size:12.5px;
     color:var(--muted);display:flex;gap:14px;align-items:center;flex-shrink:0}
   .lib-foot .grow{flex:1}
+
+  /* ---------------------------------------------------- desain baru */
+  .folder-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .folder-tabs button {
+    border: 1px solid var(--line);
+    background: transparent;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13.5px;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .folder-tabs button.active {
+    border-color: var(--ink);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .grid.new-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .new-card {
+    background: #2a2a2a; 
+    color: #e0e0e0;
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    height: 160px;
+    border: none;
+    align-items: stretch;
+  }
+  .new-card:hover {
+    background: #333;
+  }
+  .new-card .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .new-card .nm {
+    font-size: 18px;
+    font-weight: 500;
+    color: #fff;
+    line-height: 1.2;
+    -webkit-line-clamp: 2;
+  }
+  .new-card .card-mid {
+    flex: 1;
+    margin-top: 12px;
+  }
+  .new-card .summary {
+    font-size: 13px;
+    color: #a0a0a0;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .new-card .card-bot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+  }
+  .new-card .date {
+    font-size: 11px;
+    color: #a0a0a0;
+    border: 1px solid #444;
+    border-radius: 999px;
+    padding: 3px 8px;
+  }
+  .new-card .ic {
+    display: flex;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid #555;
+    place-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .new-card .ic svg {
+    width: 14px;
+    height: 14px;
+  }
+  .new-card .dots {
+    background: transparent;
+    border: none;
+    color: #a0a0a0;
+    position: relative;
+    top: auto; right: auto;
+    width: auto; height: auto;
+  }
+  .new-card:hover .dots { background: #444; color: #fff; }
 
   /* Menu klik-kanan pada item dasbor */
   .menu{position:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;

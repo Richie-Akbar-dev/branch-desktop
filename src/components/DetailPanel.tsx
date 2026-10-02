@@ -23,13 +23,33 @@ export function DetailPanel() {
   const savedRange = useRef<Range | null>(null);
   const titleTimer = useRef<number | null>(null);
   const bodyTimer = useRef<number | null>(null);
+  const pendingTitle = useRef<{ id: string; value: string } | null>(null);
 
   /* Ganti cabang: judul dan isi penjelasan ikut berganti. */
   useEffect(() => {
-    if (!node) return;
-    setTitle(node.title);
-    if (bodyRef.current) bodyRef.current.innerHTML = node.body ?? "";
-    // Isi hanya ditulis ulang saat berpindah cabang.
+    if (node) {
+      setTitle(node.title);
+      if (bodyRef.current) bodyRef.current.innerHTML = node.body ?? "";
+    }
+
+    return () => {
+      // Simpan perubahan yang tertunda sebelum pindah ke cabang lain
+      if (titleTimer.current) {
+        window.clearTimeout(titleTimer.current);
+        titleTimer.current = null;
+        if (pendingTitle.current) {
+          ws.updateNode(pendingTitle.current.id, { title: pendingTitle.current.value });
+          pendingTitle.current = null;
+        }
+      }
+      if (bodyTimer.current) {
+        window.clearTimeout(bodyTimer.current);
+        bodyTimer.current = null;
+        if (node && bodyRef.current) {
+          ws.updateNode(node.id, { body: sanitizeHtml(bodyRef.current.innerHTML) });
+        }
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node?.id]);
 
@@ -58,7 +78,13 @@ export function DetailPanel() {
   const onTitle = (value: string) => {
     setTitle(value);
     if (titleTimer.current) window.clearTimeout(titleTimer.current);
-    titleTimer.current = window.setTimeout(() => ws.updateNode(node.id, { title: value }), 350);
+    pendingTitle.current = { id: node.id, value };
+    titleTimer.current = window.setTimeout(() => {
+      if (pendingTitle.current) {
+        ws.updateNode(pendingTitle.current.id, { title: pendingTitle.current.value });
+        pendingTitle.current = null;
+      }
+    }, 350);
   };
 
   /* ── Penjelasan ────────────────────────────────────────────────────────── */
@@ -187,17 +213,6 @@ export function DetailPanel() {
               </button>
             </span>
           ))}
-          <input
-            className="tag-input"
-            placeholder={t("detail.addTag")}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              const value = (event.target as HTMLInputElement).value.trim();
-              if (!value || tags.includes(value)) return;
-              ws.setNodeTags(node.id, [...tags, value]);
-              (event.target as HTMLInputElement).value = "";
-            }}
-          />
         </div>
       </div>
 
