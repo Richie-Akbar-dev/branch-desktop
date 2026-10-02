@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileIcon, FolderIcon } from "@/components/Icons";
+import { FileIcon } from "@/components/Icons";
 import { useI18n } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
-import type { Folder, IconSize, IdeaMap, LibraryFilter } from "@/data/types";
-import type { StringKey } from "@/i18n";
+import type { IdeaMap } from "@/data/types";
 
 function formatDate(ts: number): string {
   const d = new Date(ts);
@@ -65,18 +64,6 @@ export function Library() {
     return sorted;
   }, [ws.maps, ws.folderId, ws.filter, ws.libQuery, ws.sort, crossFolder, lang]);
 
-  const path = useMemo(() => {
-    const trail: Folder[] = [];
-    let current = ws.folders.find((folder) => folder.id === ws.folderId) ?? null;
-    while (current) {
-      trail.unshift(current);
-      current = current.parentId
-        ? (ws.folders.find((folder) => folder.id === current!.parentId) ?? null)
-        : null;
-    }
-    return trail;
-  }, [ws.folders, ws.folderId]);
-
   const [menu, setMenu] = useState<{
     kind: "folder" | "map";
     id: string;
@@ -98,23 +85,6 @@ export function Library() {
     window.addEventListener("resize", () => setMenu(null));
     return () => document.removeEventListener("mousedown", close);
   }, [menu]);
-
-  const title =
-    ws.filter === "favorites"
-      ? t("nav.favorites")
-      : ws.filter === "archive"
-        ? t("nav.archive")
-        : t("nav.allMaps");
-
-  const sizeButton = (size: IconSize, glyph: string, label: StringKey) => (
-    <button
-      className={ws.iconSize === size ? "sel-on" : ""}
-      onClick={() => ws.setIconSize(size)}
-      title={t(label)}
-    >
-      {glyph}
-    </button>
-  );
 
   /** Melepas map ke sebuah wadah: folder, map lain, atau remah roti. */
   function dropOn(target: string | null) {
@@ -235,8 +205,8 @@ export function Library() {
 
 function MapCard({
   map,
-  showFolder,
-  folderName,
+  showFolder: _showFolder,
+  folderName: _folderName,
   branchCount,
   dragging,
   drop,
@@ -262,7 +232,7 @@ function MapCard({
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }) {
-  const { t, tf } = useI18n();
+  const { tf } = useI18n();
 
   return (
     <div
@@ -418,10 +388,3 @@ function ItemMenu({
   );
 }
 
-/** Jumlah map di dalam sebuah folder, dihitung sampai ke sub-foldernya. */
-function countInFolder(folderId: string, folders: Folder[], maps: IdeaMap[]): number {
-  const direct = maps.filter((map) => (map.folderId ?? null) === folderId).length;
-  return folders
-    .filter((folder) => (folder.parentId ?? null) === folderId)
-    .reduce((sum, folder) => sum + countInFolder(folder.id, folders, maps), 0) + direct;
-}
