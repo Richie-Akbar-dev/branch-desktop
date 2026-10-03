@@ -25,6 +25,15 @@ export function WorkspaceView() {
   return (
     <>
       <header className="ws-head">
+        <button
+          className="back"
+          id="btn-back-to-library"
+          aria-label={t("lib.back")}
+          onClick={ws.goLibrary}
+        >
+          ←
+        </button>
+
         <input
           className="ws-title"
           value={map.title}

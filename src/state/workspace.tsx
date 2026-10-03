@@ -20,7 +20,7 @@ import { initDatabase } from "@/db/client";
 import { useI18n } from "@/i18n";
 import { applyLayout, descendantIds } from "@/data/layout";
 import { colorFor, repo, stripHtml } from "@/data/repo";
-import { seedIfEmpty } from "@/data/seed";
+
 import type {
   Folder,
   IconSize,
@@ -175,7 +175,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     try {
       await initDatabase();
-      await seedIfEmpty(repo);
       const [allMaps, allNodes, allFolders, allTags] = await Promise.all([
         repo.listAllMaps(),
         repo.listAllNodes(),
