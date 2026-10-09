@@ -5,7 +5,7 @@
 //! menambahkan sinkronisasi, tempatnya BUKAN di file ini.
 
 use rusqlite::{params_from_iter, types::Value, Connection};
-use serde_json::{Map, Value as Json};
+use serde_json::Value as Json;
 use std::{path::PathBuf, sync::Mutex, time::SystemTime};
 
 /// Migrasi tertanam di dalam binary. Tidak ada file .sql yang perlu ikut dikirim.
@@ -27,6 +27,12 @@ const MIGRATIONS: &[(&str, &str)] = &[
         // tanpa ini setiap penyimpanan map gagal: "no such column: color".
         "0003_maps_color",
         include_str!("../migrations/0003_maps_color.sql"),
+    ),
+    (
+        // Pin map di dasbor — menggantikan fitur favorit. Nilai lama disalin
+        // dari `is_favorite` supaya tidak ada data yang hilang.
+        "0004_maps_pinned",
+        include_str!("../migrations/0004_maps_pinned.sql"),
     ),
 ];
 
@@ -217,24 +223,4 @@ pub fn db_init(db: tauri::State<'_, Db>) -> Result<usize, String> {
 #[tauri::command]
 pub fn db_path(db: tauri::State<'_, Db>) -> String {
     db.path.to_string_lossy().to_string()
-}
-
-/// Ringkasan isi database — dipakai halaman Settings untuk pengembangan.
-#[tauri::command]
-pub fn db_stats(db: tauri::State<'_, Db>) -> Result<Json, String> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|_| "koneksi database sedang tidak bisa diakses".to_string())?;
-
-    let count = |table: &str| -> Result<i64, String> {
-        conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
-            .map_err(|error| format!("gagal menghitung {table}: {error}"))
-    };
-
-    let mut stats = Map::new();
-    stats.insert("maps".into(), Json::from(count("maps")?));
-    stats.insert("nodes".into(), Json::from(count("nodes")?));
-    stats.insert("tags".into(), Json::from(count("tags")?));
-    Ok(Json::Object(stats))
 }

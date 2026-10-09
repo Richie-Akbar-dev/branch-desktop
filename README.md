@@ -4,14 +4,16 @@ Ruang kerja untuk mengembangkan ide. Setiap cabang punya judul singkat dan tempa
 untuk penjelasan lengkapnya. Semuanya tersimpan di laptopmu sendiri.
 
 **Status: aplikasi sudah bisa dipakai.** Dasbor berfolder, kanvas dengan kartu yang
-bisa digeser, panel penjelasan rich text, tampilan pohon, pencarian Ctrl+K, dan tiga
-pilihan bahasa. Data tersimpan di SQLite milikmu sendiri — tanpa akun, tanpa internet.
+bisa digeser, panel penjelasan rich text, tampilan pohon, pencarian Ctrl+K, dua
+pilihan bahasa, dan tema cerah/gelap. Data tersimpan di SQLite milikmu sendiri —
+tanpa akun, tanpa internet.
+
+Pintasan penting: **Ctrl+S** menampilkan status simpan di kanvas, **Ctrl+Z**
+membatalkan penghapusan terakhir (map, cabang, atau folder), **Ctrl+K** membuka
+pencarian. Map bisa **disematkan (pin)** supaya selalu tampil paling atas.
 
 Belum ada: ekspor (PDF/Markdown/gambar), sinkronisasi antar perangkat, dan share link.
 Ketiganya sudah punya tempat di arsitektur, tinggal dikerjakan.
-
-Bagian tampilannya diuji otomatis tanpa perlu Rust: 107 pemeriksaan pada alur nyata,
-dari membuka aplikasi sampai memindahkan map antar folder.
 
 ---
 
@@ -57,13 +59,26 @@ Perubahan pada file React/Typescript langsung terlihat tanpa restart. Perubahan 
 file Rust (`src-tauri/`) memicu kompilasi ulang dan jendela akan dibuka ulang —
 biasanya 5–20 detik.
 
+### Memeriksa tanpa membuka aplikasi
+
+```powershell
+npm run typecheck   # periksa tipe TypeScript
+npm run test:db     # uji asap database: migrasi + skema + undo, pakai SQLite asli (sql.js)
+npm run preview:web # jalankan aplikasi penuh di peramban (backend Rust ditiru SQLite in-memory)
+```
+
+`preview:web` membuka aplikasi di `http://localhost:4173` dengan database contoh —
+berguna untuk memeriksa tampilan (tema, dasbor, kanvas) tanpa menunggu kompilasi
+Rust. Kode aplikasinya sama persis dengan yang dipakai desktop; hanya backend
+IPC-nya yang ditiru (lihat `preview/mock-backend.ts`).
+
 ### Membuat installer
 
 ```powershell
 npm run dist
 ```
 
-Hasilnya ada di `src-tauri/target/release/bundle/nsis/branch_0.1.0_x64-setup.exe`.
+Hasilnya ada di `src-tauri/target/release/bundle/nsis/branch_0.2.0_x64-setup.exe`.
 Installer ini bisa kamu klik dua kali di laptop mana pun — tidak perlu memasang
 Node.js, Rust, atau apa pun.
 
@@ -81,19 +96,26 @@ Perintah itu membuat semua ukuran ikon yang dibutuhkan Windows secara otomatis.
 
 ## Bahasa antarmuka
 
-Ada tiga pilihan, dan bisa diganti kapan saja di **Pengaturan → Bahasa**:
+Ada dua pilihan, dan bisa diganti kapan saja di **Pengaturan → Bahasa**:
 
 | Mode | Contoh label | Untuk siapa |
 |---|---|---|
-| **Indonesia** | Semua Peta · Favorit · Kerangka · Pengaturan | Kalau kamu ingin semuanya berbahasa Indonesia |
-| **Campuran** (default) | Semua Map · Favorit · Outline · Pengaturan | Kalimat Indonesia, istilah teknis tetap Inggris |
-| **Inggris** | All Maps · Favorites · Outline · Settings | Kalau kamu biasa bekerja dengan perangkat lunak Inggris |
+| **Indonesia** (default) | Semua Peta · Kerangka · Pengaturan | Kalau kamu ingin semuanya berbahasa Indonesia |
+| **Inggris** | All Maps · Outline · Settings | Kalau kamu biasa bekerja dengan perangkat lunak Inggris |
 
 Pilihannya disimpan ke database, jadi tetap sama setelah aplikasi ditutup.
 
 Menambah teks baru: tambahkan kunci di `src/i18n/strings.ts` pada kamus `en` lebih
-dulu. TypeScript akan langsung menandai `id` dan `mix` sebagai tidak lengkap, jadi
-tidak mungkin ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
+dulu. TypeScript akan langsung menandai kamus `id` sebagai tidak lengkap, jadi tidak
+mungkin ada label yang tertinggal tanpa terjemahan tanpa kamu sadari.
+
+## Tema tampilan
+
+**Pengaturan → Tema** menawarkan tiga pilihan: **Ikuti sistem** (bawaan — mengikuti
+tampilan gelap/terang Windows), **Cerah**, dan **Gelap**. Pilihan disimpan ke
+database; selama "Ikuti sistem" aktif, aplikasi terus mendengarkan perubahan
+tampilan OS. Seluruh warna antarmuka memakai CSS variables di `src/styles.css`
+(`:root` untuk cerah, `[data-theme="dark"]` untuk gelap).
 
 ---
 
@@ -190,15 +212,17 @@ branch-desktop/
 ├─ push-to-github.sh             versi macOS/Linux/WSL
 ├─ CHANGELOG.md
 ├─ src/                          bagian tampilan (TypeScript + React)
-│  ├─ App.tsx                    kerangka UI: sidebar, outline, panel penjelasan
-│  ├─ components/BranchTree.tsx  outline yang bisa dibuka-tutup
-│  ├─ views/SettingsView.tsx     Pengaturan: bahasa, lokasi data, data contoh
-│  ├─ i18n/                      kamus tiga bahasa (id / mix / en)
+│  ├─ App.tsx                    kerangka UI + pintasan global (Ctrl+K/S/Z)
+│  ├─ components/                Library, Canvas, Outline, DetailPanel, dialog
+│  ├─ views/SettingsView.tsx     Pengaturan: bahasa, tema, lokasi data
+│  ├─ state/
+│  │  ├─ workspace.tsx           sumber kebenaran tunggal + undo + status simpan
+│  │  └─ theme.ts                preferensi tema (system / light / dark)
+│  ├─ i18n/                      kamus dua bahasa (id / en)
 │  ├─ data/
 │  │  ├─ types.ts                tipe domain — yang dikenal UI
 │  │  ├─ repo.ts                 WorkspaceRepository, satu-satunya pintu ke data
-│  │  ├─ tree.ts                 pengubah daftar datar menjadi pohon
-│  │  └─ seed.ts                 data contoh saat pertama dibuka
+│  │  └─ layout.ts               tata letak kanvas & pembentukan pohon
 │  └─ db/
 │     ├─ schema.ts               definisi tabel versi Drizzle
 │     └─ client.ts               jembatan Drizzle → invoke() → Rust
@@ -212,7 +236,7 @@ branch-desktop/
 
 ```
   App.tsx
-     │  memanggil repo.listMaps()
+     │  memanggil repo.listAllMaps()
      ▼
   data/repo.ts            ← lapisan domain. UI tidak pernah melewati ini.
      │  db.select().from(maps)
@@ -253,12 +277,13 @@ Ini bagian yang paling penting untuk kamu ingat.
 | Fitur yang direncanakan | Ditempel di mana | Perlu menyentuh UI? |
 |---|---|---|
 | Ekspor Markdown / PDF / PNG | modul baru `src/export/`, dipanggil dari `App.tsx` | ya, tombolnya |
-| Rich text editor | komponen baru, menggantikan `<textarea>` | ya, satu panel |
-| Canvas + minimap | komponen baru, membaca `nodes.x/y` yang sudah ada | ya, satu panel |
-| Tag | sudah ada di skema & `repo.setNodeTags` | ya, satu kontrol |
-| Pencarian | `repo.search()` sudah ada | ya, satu halaman |
-| Bahasa keempat | tambah kamus baru di `src/i18n/strings.ts` | **tidak** |
+| Tag di antarmuka | sudah ada di skema & `repo.setNodeTags` | ya, satu kontrol |
+| Bahasa ketiga | tambah kamus baru di `src/i18n/strings.ts` | **tidak** |
+| Tema ketiga (mis. sepia) | tambah blok variabel baru di `src/styles.css` + satu nilai `ThemePref` | **tidak** |
 | **Sinkronisasi antar perangkat** | **kelas `SyncedRepository` baru di `src/data/`** | **tidak** |
+
+Yang sudah selesai dan tidak perlu dibangun lagi: rich text editor, canvas + minimap,
+dan pencarian (Ctrl+K) — ketiganya sudah berjalan di versi ini.
 
 Baris terakhir itu inti jawabannya. UI hanya berbicara lewat `WorkspaceRepository`.
 Ketika sinkronisasi ditambahkan, kamu membuat kelas baru yang membungkus

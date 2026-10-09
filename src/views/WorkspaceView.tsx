@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@/components/Canvas";
 import { DetailPanel } from "@/components/DetailPanel";
 import { Outline } from "@/components/Outline";
 import { useI18n } from "@/i18n";
+import type { IdeaMap } from "@/data/types";
 import { useWorkspace } from "@/state/workspace";
 
 /**
@@ -10,8 +11,7 @@ import { useWorkspace } from "@/state/workspace";
  * penjelasan.
  *
  * Tidak ada sidebar di sini — jalan pulang ke daftar peta ada di tombol
- * "← Semua Map" di kiri atas, dan nama folder asal peta ditampilkan di
- * sebelahnya supaya konteksnya tidak hilang.
+ * "← Semua Map" di kiri atas.
  */
 export function WorkspaceView() {
   const ws = useWorkspace();
@@ -20,7 +20,6 @@ export function WorkspaceView() {
   const [mode, setMode] = useState<"canvas" | "outline">("canvas");
 
   if (!map) return null;
-
 
   return (
     <>
@@ -34,12 +33,9 @@ export function WorkspaceView() {
           ←
         </button>
 
-        <input
-          className="ws-title"
-          value={map.title}
-          aria-label={t("map.titleLabel")}
-          onChange={(event) => ws.renameMap(map.id, event.target.value)}
-        />
+        {/* key per map: state draf reset saat berpeta, dan input tidak pernah
+            "dilompati" oleh round-trip database. */}
+        <MapTitleInput key={map.id} map={map} />
 
         <span className="ws-meta">{tf("node.count", { n: ws.activeNodes.length })}</span>
       </header>
@@ -70,5 +66,59 @@ export function WorkspaceView() {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * Kotak judul peta dengan draf lokal.
+ *
+ * Masalah lama: setiap ketikan langsung dipaksa lewat aturan "kosong = Tanpa
+ * judul", jadi pengguna tidak pernah bisa mengosongkan kotak untuk mengetik
+ * ulang. Sekarang ketikan disimpan dengan debounce apa adanya; judul kosong
+ * baru dirapikan menjadi teks bawaan saat kotak kehilangan fokus.
+ */
+function MapTitleInput({ map }: { map: IdeaMap }) {
+  const ws = useWorkspace();
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(map.title);
+  const timer = useRef<number | null>(null);
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const commit = (value: string) => {
+    ws.renameMap(map.id, value);
+  };
+
+  return (
+    <input
+      className="ws-title"
+      value={draft}
+      aria-label={t("map.titleLabel")}
+      placeholder={t("map.untitled")}
+      onChange={(event) => {
+        const value = event.target.value;
+        setDraft(value);
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => commit(value), 300);
+      }}
+      onBlur={() => {
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        const clean = latest.current.trim();
+        // Judul kosong dirapikan hanya saat pengguna sudah selesai mengetik.
+        if (!clean) {
+          setDraft(t("map.untitled"));
+          commit(t("map.untitled"));
+        } else if (clean !== latest.current) {
+          commit(clean);
+        }
+      }}
+    />
   );
 }

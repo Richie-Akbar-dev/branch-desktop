@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { databasePath } from "@/db/client";
+import { useTheme, type ThemePref } from "@/state/theme";
 import { repo } from "@/data/repo";
 import { useI18n, type Lang } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
@@ -7,12 +8,13 @@ import { useWorkspace } from "@/state/workspace";
 /**
  * Pengaturan.
  *
- * Tiga hal saja: bahasa antarmuka, tempat datamu disimpan, dan keterangan
- * singkat tentang aplikasi ini.
+ * Empat hal: bahasa antarmuka, tema tampilan, tempat datamu disimpan, dan
+ * keterangan singkat tentang aplikasi ini.
  */
 export function SettingsView() {
   const ws = useWorkspace();
   const { t, lang, setLang } = useI18n();
+  const theme = useTheme();
   const [path, setPath] = useState("");
 
   const maps = ws.maps.length;
@@ -27,8 +29,13 @@ export function SettingsView() {
 
   const languages: Array<[Lang, string]> = [
     ["id", t("settings.langId")],
-    ["mix", t("settings.langMix")],
     ["en", t("settings.langEn")],
+  ];
+
+  const themes: Array<[ThemePref, string]> = [
+    ["system", t("settings.themeSystem")],
+    ["light", t("settings.themeLight")],
+    ["dark", t("settings.themeDark")],
   ];
 
   return (
@@ -60,6 +67,23 @@ export function SettingsView() {
             ))}
           </div>
           <p className="note">{t("settings.languageHelp")}</p>
+        </section>
+
+        <section className="card">
+          <h3>{t("settings.theme")}</h3>
+          <div className="seg-wide">
+            {themes.map(([pref, label]) => (
+              <button
+                key={pref}
+                className={theme.pref === pref ? "on" : ""}
+                data-theme-pref={pref}
+                onClick={() => theme.setPref(pref)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="note">{t("settings.themeHelp")}</p>
         </section>
 
         <section className="card">

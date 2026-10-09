@@ -26,10 +26,8 @@ export type IdeaMap = {
   id: string;
   title: string;
   summary: string;
-  isFavorite: boolean;
-  isArchived: boolean;
-  /** true untuk map contoh yang disediakan saat pertama kali dibuka. */
-  isSample: boolean;
+  /** true = map disematkan, selalu tampil paling atas di dasbor. */
+  isPinned: boolean;
   /** Folder induknya. null = berada di akar dasbor. */
   folderId: string | null;
   /** Dipakai untuk ikon map di dasbor. */
@@ -82,19 +80,4 @@ export type SearchHit = {
 /** Bentuk pohon yang dipakai canvas & outline view. */
 export type NodeTree = IdeaNode & { children: NodeTree[] };
 
-/** Penyaring yang sedang aktif di dasbor. */
-export type LibraryFilter = "all" | "favorites" | "archive";
-
-/** Ukuran ikon di dasbor, seperti di pengelola berkas. */
-export type IconSize = "large" | "medium" | "small";
-
 export type SortMode = "name" | "updated";
-
-export type MapFilter = {
-  /** undefined = jangan disaring. */
-  archived?: boolean;
-  favorite?: boolean;
-  tagId?: string;
-  /** Folder induk. null = hanya map di akar, undefined = jangan disaring. */
-  folderId?: string | null;
-};

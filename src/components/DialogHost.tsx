@@ -52,26 +52,6 @@ export function DialogHost() {
       }}
     >
       <div className="box">
-        {dialog.kind === "confirm" && (
-          <>
-            <h4>{dialog.title}</h4>
-            <p>{dialog.message}</p>
-            <div className="row">
-              <button onClick={closeDialog}>{t("dialog.cancel")}</button>
-              <button
-                className="danger"
-                onClick={() => {
-                  closeDialog();
-                  dialog.onYes();
-                }}
-                autoFocus
-              >
-                {t("dialog.delete")}
-              </button>
-            </div>
-          </>
-        )}
-
         {dialog.kind === "prompt" && (
           <>
             <h4>{dialog.title}</h4>

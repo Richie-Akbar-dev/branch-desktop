@@ -32,7 +32,7 @@ function build(lang: Lang, setLang: (lang: Lang) => void): I18n {
 }
 
 /** Nilai cadangan supaya `useI18n()` tetap aman di luar provider (mis. di test). */
-export const I18nContext = createContext<I18n>(build("mix", () => undefined));
+export const I18nContext = createContext<I18n>(build("id", () => undefined));
 
 export function useI18n(): I18n {
   return useContext(I18nContext);

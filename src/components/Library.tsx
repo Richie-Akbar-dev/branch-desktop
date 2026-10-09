@@ -1,80 +1,68 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileIcon } from "@/components/Icons";
-import { useI18n } from "@/i18n";
+import { useI18n, type StringKey } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
 import type { IdeaMap } from "@/data/types";
 
-function formatDate(ts: number): string {
+/** Tanggal singkat yang mengikuti bahasa antarmuka. */
+function formatDate(ts: number, locale: string, t: (key: StringKey) => string): string {
   const d = new Date(ts);
   const now = new Date();
-  const isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  const sameDay = (a: Date, b: Date) =>
+    a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+  const time = d
+    .toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+    .replace(/\./g, ":");
+  if (sameDay(d, now)) return `${t("date.today")} ${time}`;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  const isYesterday = d.getDate() === yesterday.getDate() && d.getMonth() === yesterday.getMonth() && d.getFullYear() === yesterday.getFullYear();
-  const time = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
-  if (isToday) return `Hari ini ${time}`;
-  if (isYesterday) return `Kemarin ${time}`;
-  const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-  return `${d.getDate()} ${months[d.getMonth()]}`;
+  if (sameDay(d, yesterday)) return `${t("date.yesterday")} ${time}`;
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(d);
 }
 
 /**
  * Dasbor — pengelompokan map ke dalam folder, seperti pengelola berkas.
  *
- * Catatan penting soal penyaringan: "Semua Map" mengikuti folder yang sedang
- * dibuka, sedangkan Favorit dan Arsip MENEMBUS semua folder. Kalau tidak,
- * menekan "Favorit" dari dalam sebuah folder akan tampak kosong padahal isinya
- * ada di folder lain.
+ * Map yang disematkan (pin) selalu tampil paling atas, lalu sisanya diurutkan
+ * menurut mode urut yang aktif. Memindahkan map dilakukan dengan menyeret
+ * kartunya ke salah satu tab folder di atas (atau ke tab "Semua Peta" untuk
+ * mengembalikannya ke akar).
  */
 export function Library() {
   const ws = useWorkspace();
   const { t, tf, lang } = useI18n();
+  const locale = lang === "en" ? "en-US" : "id-ID";
 
-  const crossFolder = ws.filter !== "all";
-
-  const folders = useMemo(() => {
-    if (crossFolder) return [];
-    return ws.folders
-      .filter((folder) => (folder.parentId ?? null) === (ws.folderId ?? null))
-      .sort((a, b) => a.name.localeCompare(b.name, lang === "en" ? "en" : "id"));
-  }, [ws.folders, ws.folderId, crossFolder, lang]);
+  const folders = useMemo(
+    () => [...ws.folders].sort((a, b) => a.name.localeCompare(b.name, locale)),
+    [ws.folders, locale],
+  );
 
   const maps = useMemo(() => {
-    const base = ws.maps.filter((map) =>
-      crossFolder ? true : (map.folderId ?? null) === (ws.folderId ?? null),
-    );
-
-    const filtered = base.filter((map) => {
-      if (ws.filter === "archive") return map.isArchived;
-      if (map.isArchived) return false;
-      if (ws.filter === "favorites") return map.isFavorite;
-      return true;
-    });
+    const inFolder = ws.maps.filter((map) => (map.folderId ?? null) === ws.folderId);
 
     const query = ws.libQuery.trim().toLowerCase();
     const searched = query
-      ? filtered.filter((map) =>
-          `${map.title} ${map.summary}`.toLowerCase().includes(query),
-        )
-      : filtered;
+      ? inFolder.filter((map) => `${map.title} ${map.summary}`.toLowerCase().includes(query))
+      : inFolder;
 
-    const sorted = [...searched];
-    if (ws.sort === "updated") sorted.sort((a, b) => b.updatedAt - a.updatedAt);
-    else sorted.sort((a, b) => a.title.localeCompare(b.title, lang === "en" ? "en" : "id"));
-    return sorted;
-  }, [ws.maps, ws.folderId, ws.filter, ws.libQuery, ws.sort, crossFolder, lang]);
+    const byMode = (a: IdeaMap, b: IdeaMap) =>
+      ws.sort === "updated"
+        ? b.updatedAt - a.updatedAt
+        : a.title.localeCompare(b.title, locale);
 
-  const [menu, setMenu] = useState<{
-    kind: "folder" | "map";
-    id: string;
-    x: number;
-    y: number;
-  } | null>(null);
+    // Pin selalu menang atas mode urut apa pun.
+    return [...searched].sort(
+      (a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0) || byMode(a, b),
+    );
+  }, [ws.maps, ws.folderId, ws.libQuery, ws.sort, locale]);
+
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   /* Umpan balik saat map ditarik: kartu yang ditarik memudar, wadah di bawah
      kursor diberi tanda. Tanpa ini, tarikan terasa seperti tidak terjadi apa-apa. */
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [tabDrop, setTabDrop] = useState<string | null>(null); // id folder, atau "root"
 
   useEffect(() => {
     if (!menu) return;
@@ -86,36 +74,42 @@ export function Library() {
     return () => document.removeEventListener("mousedown", close);
   }, [menu]);
 
-  /** Melepas map ke sebuah wadah: folder, map lain, atau remah roti. */
-  function dropOn(target: string | null) {
-    return (event: React.DragEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const mapId = event.dataTransfer.getData("text/plain") || draggingId;
-      setDropTarget(null);
-      setDraggingId(null);
-      if (!mapId) return;
-      ws.moveMapToFolder(mapId, target);
-    };
-  }
+  /** Jatuhkan map yang sedang diseret ke sebuah tab folder. */
+  const dropOnTab = (target: string | null) => (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const mapId = event.dataTransfer.getData("text/plain") || draggingId;
+    setTabDrop(null);
+    setDraggingId(null);
+    if (!mapId) return;
+    ws.moveMapToFolder(mapId, target);
+  };
 
-  /** Menandai wadah yang sedang dilewati tarikan. */
-  function hoverOn(target: string) {
-    return (event: React.DragEvent) => {
+  const tabDragProps = (key: string, target: string | null) => ({
+    onDragOver: (event: React.DragEvent) => {
       if (!draggingId) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      if (dropTarget !== target) setDropTarget(target);
-    };
-  }
+      if (tabDrop !== key) setTabDrop(key);
+    },
+    onDragLeave: () => setTabDrop((current) => (current === key ? null : current)),
+    onDrop: dropOnTab(target),
+  });
+
+  /* Kartu yang baru dibuat langsung masuk mode ganti nama — kursor sudah
+     menunggu di namanya, tinggal ketik. */
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+
+  const createAndRename = async (into: string | null) => {
+    const id = await ws.createMap(into);
+    if (id) setRenamingId(id);
+  };
 
   return (
     <div className="library">
       {/* ── Bilah perkakas ─────────────────────────────────────────────── */}
       <div className="lib-bar">
-        <div className="app-title-logo" style={{ fontSize: "1.2rem", fontWeight: "bold", padding: "0 12px" }}>
-          Branch
-        </div>
+        <div className="app-title-logo">Branch</div>
 
         <input
           className="lib-search"
@@ -137,18 +131,45 @@ export function Library() {
       {/* ── Isi ────────────────────────────────────────────────────────── */}
       <div className="lib-body">
         <div className="folder-tabs">
-          <button className={ws.folderId === null ? "active" : ""} onClick={() => { ws.setFolderId(null); ws.setLibQuery(""); }}>
-            Semua
+          <button
+            className={
+              (ws.folderId === null ? "active" : "") + (tabDrop === "root" ? " drop" : "")
+            }
+            onClick={() => {
+              ws.setFolderId(null);
+              ws.setLibQuery("");
+            }}
+            {...tabDragProps("root", null)}
+          >
+            {t("nav.allMaps")}
           </button>
-          {ws.folders.map((folder) => (
+          {folders.map((folder) => (
             <button
               key={folder.id}
-              className={ws.folderId === folder.id ? "active" : ""}
-              onClick={() => { ws.setFolderId(folder.id); ws.setLibQuery(""); }}
+              className={
+                (ws.folderId === folder.id ? "active" : "") + (tabDrop === folder.id ? " drop" : "")
+              }
+              onClick={() => {
+                ws.setFolderId(folder.id);
+                ws.setLibQuery("");
+              }}
+              onDoubleClick={() =>
+                ws.askPrompt(t("lib.folderName"), folder.name, (value) => {
+                  if (value.trim()) ws.renameFolder(folder.id, value.trim());
+                })
+              }
+              {...tabDragProps(folder.id, folder.id)}
             >
               {folder.name}
             </button>
           ))}
+          <button
+            className="add-folder"
+            title={t("lib.newFolder")}
+            onClick={() => ws.createFolder(null)}
+          >
+            ＋
+          </button>
         </div>
 
         {maps.length === 0 ? (
@@ -161,27 +182,18 @@ export function Library() {
               <MapCard
                 key={map.id}
                 map={map}
-                showFolder={crossFolder}
+                locale={locale}
                 branchCount={ws.nodes.filter((node) => node.mapId === map.id).length}
                 dragging={draggingId === map.id}
-                drop={dropTarget === map.id}
+                renaming={renamingId === map.id}
+                onRenameDone={() => setRenamingId(null)}
                 onDragStart={() => setDraggingId(map.id)}
                 onDragEnd={() => {
                   setDraggingId(null);
-                  setDropTarget(null);
+                  setTabDrop(null);
                 }}
-                onDragOver={hoverOn(map.id)}
-                onDragLeave={() =>
-                  setDropTarget((current) => (current === map.id ? null : current))
-                }
-                onDrop={dropOn(map.folderId ?? null)}
                 onOpen={() => ws.openMap(map.id)}
-                onMenu={(x, y) => setMenu({ kind: "map", id: map.id, x, y })}
-                folderName={
-                  map.folderId
-                    ? (ws.folders.find((folder) => folder.id === map.folderId)?.name ?? null)
-                    : null
-                }
+                onMenu={(x, y) => setMenu({ id: map.id, x, y })}
               />
             ))}
           </div>
@@ -193,69 +205,104 @@ export function Library() {
         <span>{tf("lib.status", { f: folders.length, m: maps.length })}</span>
         <span className="grow" />
         <span>{t("lib.dragHint")}</span>
-        <button className="primary" style={{ marginLeft: 16 }} onClick={() => ws.createMap(ws.folderId)}>
+        <button
+          className="primary"
+          style={{ marginLeft: 16 }}
+          onClick={() => void createAndRename(ws.folderId)}
+        >
           {t("nav.newMap")}
         </button>
       </div>
 
-      {menu && <ItemMenu menu={menu} close={() => setMenu(null)} />}
+      {menu && <ItemMenu menu={menu} close={() => setMenu(null)} onRename={setRenamingId} />}
     </div>
   );
 }
 
 function MapCard({
   map,
-  showFolder: _showFolder,
-  folderName: _folderName,
+  locale,
   branchCount,
   dragging,
-  drop,
+  renaming,
+  onRenameDone,
   onDragStart,
   onDragEnd,
-  onDragOver,
-  onDragLeave,
-  onDrop,
   onOpen,
   onMenu,
 }: {
   map: IdeaMap;
-  showFolder: boolean;
-  folderName: string | null;
+  locale: string;
   branchCount: number;
   dragging: boolean;
-  drop: boolean;
+  renaming: boolean;
+  onRenameDone: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
-  onDragOver: (event: React.DragEvent) => void;
-  onDragLeave: () => void;
-  onDrop: (event: React.DragEvent) => void;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }) {
-  const { tf } = useI18n();
+  const ws = useWorkspace();
+  const { t, tf } = useI18n();
+  const [draft, setDraft] = useState(map.title);
+  const committed = useRef(false);
+
+  useEffect(() => {
+    if (renaming) {
+      setDraft(map.title);
+      committed.current = false;
+    }
+    // Sengaja hanya saat mode ganti nama dimulai.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renaming]);
+
+  const commit = () => {
+    if (committed.current) return;
+    committed.current = true;
+    ws.renameMap(map.id, draft.trim() || t("map.untitled"));
+    onRenameDone();
+  };
 
   return (
     <div
-      className={"item new-card" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
-      title={map.title}
-      draggable
+      className={"item new-card" + (dragging ? " dragging" : "") + (map.isPinned ? " pinned" : "")}
+      title={map.title || t("map.untitled")}
+      draggable={!renaming}
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", map.id);
         event.dataTransfer.effectAllowed = "move";
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={(event) => {
-        if (event.dataTransfer.getData("text/plain") === map.id) return;
-        onDrop(event);
-      }}
       onClick={onOpen}
       style={{ backgroundColor: map.color ? `${map.color}22` : undefined }}
     >
       <div className="card-top">
-        <span className="nm">{map.title}</span>
+        {renaming ? (
+          <input
+            className="card-rename"
+            autoFocus
+            value={draft}
+            ref={(element) => {
+              if (element) {
+                element.focus();
+                element.select();
+              }
+            }}
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Enter" || event.key === "Escape") commit();
+            }}
+            onBlur={commit}
+          />
+        ) : (
+          <span className="nm">
+            {map.isPinned && <span className="pinbadge" title={t("menu.unpin")}>📌</span>}
+            {map.title || t("map.untitled")}
+          </span>
+        )}
         <button
           className="dots"
           title="…"
@@ -271,7 +318,7 @@ function MapCard({
         <span className="summary">{map.summary || tf("lib.mapMeta", { n: branchCount })}</span>
       </div>
       <div className="card-bot">
-        <span className="date">{formatDate(map.updatedAt)}</span>
+        <span className="date">{formatDate(map.updatedAt, locale, t)}</span>
         <span className="ic">
           <FileIcon />
         </span>
@@ -283,81 +330,41 @@ function MapCard({
 function ItemMenu({
   menu,
   close,
+  onRename,
 }: {
-  menu: { kind: "folder" | "map"; id: string; x: number; y: number };
+  menu: { id: string; x: number; y: number };
   close: () => void;
+  onRename: (id: string) => void;
 }) {
   const ws = useWorkspace();
-  const { t, tf } = useI18n();
+  const { t } = useI18n();
 
-  const map = menu.kind === "map" ? ws.maps.find((item) => item.id === menu.id) : null;
-  const folder = menu.kind === "folder" ? ws.folders.find((item) => item.id === menu.id) : null;
+  const map = ws.maps.find((item) => item.id === menu.id);
+  if (!map) return null;
 
-  const entries: Array<[string, () => void] | null> = [];
-
-  if (folder) {
-    entries.push(
-      [t("menu.open"), () => ws.setFolderId(folder.id)],
-      [
-        t("menu.rename"),
-        () =>
-          ws.askPrompt(t("menu.rename"), folder.name, (value) =>
-            ws.renameFolder(folder.id, value),
-          ),
-      ],
-      [t("menu.newMapHere"), () => ws.createMap(folder.id)],
-      null,
-      [
-        t("menu.deleteFolder"),
-        () =>
-          ws.askConfirm(
-            t("menu.deleteFolder"),
-            tf("dialog.deleteFolder", { name: folder.name }),
-            () => ws.deleteFolder(folder.id),
-            t("menu.deleteFolder"),
-          ),
-      ],
-    );
-  }
-
-  if (map) {
-    entries.push(
-      [t("menu.open"), () => ws.openMap(map.id)],
-      [
-        t("menu.rename"),
-        () => ws.askPrompt(t("menu.rename"), map.title, (value) => ws.renameMap(map.id, value)),
-      ],
-      [t("menu.duplicate"), () => ws.duplicateMap(map.id)],
-      [
-        t("menu.move"),
-        () =>
-          ws.askChoose(
-            t("dialog.moveTitle"),
-            [
-              { id: "", label: t("dialog.rootLabel"), color: "#8a857e" },
-              ...ws.folders
-                .filter((item) => item.id !== map.folderId)
-                .map((item) => ({ id: item.id, label: item.name, color: item.color })),
-            ],
-            (chosen) => ws.moveMapToFolder(map.id, chosen || null),
-          ),
-      ],
-      null,
-      [
-        map.isArchived ? t("menu.restore") : t("menu.archive"),
-        () => ws.toggleArchive(map.id),
-      ],
-      [
-        t("menu.delete"),
-        () =>
-          ws.askConfirm(
-            t("menu.delete"),
-            tf("confirmDelete", { title: map.title }),
-            () => ws.deleteMap(map.id),
-          ),
-      ],
-    );
-  }
+  const entries: Array<[string, () => void] | null> = [
+    [t("menu.open"), () => ws.openMap(map.id)],
+    [t("menu.rename"), () => onRename(map.id)],
+    [t("menu.duplicate"), () => ws.duplicateMap(map.id)],
+    [
+      t("menu.move"),
+      () =>
+        ws.askChoose(
+          t("dialog.moveTitle"),
+          [
+            { id: "", label: t("dialog.rootLabel"), color: "#8a857e" },
+            ...ws.folders
+              .filter((item) => item.id !== map.folderId)
+              .map((item) => ({ id: item.id, label: item.name, color: item.color })),
+          ],
+          (chosen) => ws.moveMapToFolder(map.id, chosen || null),
+        ),
+    ],
+    [map.isPinned ? t("menu.unpin") : t("menu.pin"), () => ws.togglePin(map.id)],
+    null,
+    // Langsung hapus tanpa dialog konfirmasi — Ctrl+Z bisa mengembalikannya.
+    [t("menu.delete"), () => ws.deleteMap(map.id)],
+  ];
 
   return (
     <div
@@ -374,7 +381,7 @@ function ItemMenu({
         ) : (
           <button
             key={entry[0]}
-            className={entry[0] === t("menu.delete") || entry[0] === t("menu.deleteFolder") ? "danger" : ""}
+            className={entry[0] === t("menu.delete") ? "danger" : ""}
             onClick={() => {
               close();
               entry[1]();
@@ -387,4 +394,3 @@ function ItemMenu({
     </div>
   );
 }
-

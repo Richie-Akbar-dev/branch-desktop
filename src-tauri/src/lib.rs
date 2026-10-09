@@ -55,7 +55,6 @@ pub fn run() {
             db::db_query,
             db::db_init,
             db::db_path,
-            db::db_stats,
         ])
         .run(tauri::generate_context!())
         .expect("branch gagal dijalankan");

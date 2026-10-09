@@ -30,7 +30,7 @@ type Grab = {
  */
 export function Canvas() {
   const ws = useWorkspace();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   const nodes = useMemo(() => visibleNodes(ws.activeNodes), [ws.activeNodes]);
   const kidsCount = useCallback(
@@ -57,6 +57,29 @@ export function Canvas() {
   const commit = useRef<(positions: Array<{ id: string; x: number; y: number }>) => void>(() => {});
   commit.current = (positions) => ws.pinNodes(positions);
 
+  /* ── Kotak gambar garis ──────────────────────────────────────────────────
+     Ukurannya mengikuti posisi kartu, bukan dipatok tetap. Kartu bisa ditarik
+     sejauh apa pun (termasuk ke koordinat negatif) dan garisnya tetap
+     tergambar, tanpa SVG raksasa yang boros memori. */
+  const edgeBox = useMemo(() => {
+    let minX = 0;
+    let minY = 0;
+    let maxX = CARD_W;
+    let maxY = CARD_H;
+    ws.activeNodes.forEach((node) => {
+      minX = Math.min(minX, node.x);
+      minY = Math.min(minY, node.y);
+      maxX = Math.max(maxX, node.x + CARD_W);
+      maxY = Math.max(maxY, node.y + CARD_H);
+    });
+    const pad = 80;
+    // Ekstra di bawah untuk kartu yang penjelasannya panjang.
+    return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 + 220 };
+  }, [ws.activeNodes]);
+
+  const boxRef = useRef(edgeBox);
+  boxRef.current = edgeBox;
+
   /* ── Garis penghubung antar kartu ────────────────────────────────────────
      Dihitung dari posisi nyata elemen di DOM, sama seperti di prototipe.
      Jadi kartu yang tingginya berubah (penjelasan dibuka/ditutup) tetap
@@ -78,16 +101,20 @@ export function Canvas() {
       });
     });
 
+    // SVG digeser ke sudut kotak gambar, jadi koordinat dunia dikurangi
+    // offset kotak supaya jalurnya tetap jatuh di tempat yang benar.
+    const { x: ox, y: oy } = boxRef.current;
+
     let out = "";
     ws.activeNodes.forEach((node) => {
       if (!node.parentId) return;
       const a = spots.get(node.parentId);
       const b = spots.get(node.id);
       if (!a || !b) return;
-      const x1 = a.x + a.w;
-      const y1 = a.y + a.h / 2;
-      const x2 = b.x;
-      const y2 = b.y + b.h / 2;
+      const x1 = a.x + a.w - ox;
+      const y1 = a.y + a.h / 2 - oy;
+      const x2 = b.x - ox;
+      const y2 = b.y + b.h / 2 - oy;
       const dx = Math.max(34, (x2 - x1) * 0.52);
       out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#8a857e"}" opacity="0.5"/>`;
     });
@@ -389,12 +416,39 @@ export function Canvas() {
     >
       <div className="hint">{t("canvas.hint")}</div>
 
+      {/* Indikator penyimpanan — sama seperti Ctrl+S di aplikasi lain, tapi
+          selalu terlihat tanpa perlu diminta. */}
+      {ws.saveState !== "idle" && (
+        <div className={`savepill ${ws.saveState}`}>
+          <span className="savepill-dot" />
+          {ws.saveState === "saving"
+            ? t("canvas.saving")
+            : ws.saveState === "error"
+              ? t("canvas.saveError")
+              : `${t("canvas.saved")}${
+                  ws.lastSavedAt
+                    ? " · " +
+                      new Date(ws.lastSavedAt).toLocaleTimeString(lang === "en" ? "en-US" : "id-ID", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : ""
+                }`}
+        </div>
+      )}
+
       <div
         className="world"
         ref={worldRef}
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
       >
-        <svg className="edges" ref={edgesRef} width="4000" height="3000" />
+        <svg
+          className="edges"
+          ref={edgesRef}
+          style={{ left: edgeBox.x, top: edgeBox.y }}
+          width={edgeBox.w}
+          height={edgeBox.h}
+        />
         {nodes.map((node) => (
           <NodeCard
             key={node.id}

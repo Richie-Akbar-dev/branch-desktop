@@ -10,10 +10,11 @@
  * `LocalRepository` lalu mengantre perubahan untuk dikirim. Kanvas, dasbor,
  * outline, pencarian, ekspor — tidak satu pun perlu diubah.
  */
-import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { folders, maps, nodeTags, nodes, settings, tags } from "@/db/schema";
-import type { Folder, IdeaMap, IdeaNode, MapFilter, SearchHit, Tag } from "./types";
+import { descendantIds } from "./layout";
+import type { Folder, IdeaMap, IdeaNode } from "./types";
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -36,12 +37,39 @@ export function colorFor(index: number): string {
   return PALETTE[index % PALETTE.length];
 }
 
+/**
+ * Menyusun daftar cabang supaya induk selalu datang SEBELUM anaknya.
+ * Wajib untuk insert ulang (undo Ctrl+Z): SQLite memeriksa foreign key per
+ * baris, jadi anak yang masuk lebih dulu dari induknya akan ditolak.
+ */
+function parentsFirst(list: IdeaNode[]): IdeaNode[] {
+  const idSet = new Set(list.map((node) => node.id));
+  const ordered: IdeaNode[] = [];
+  const placed = new Set<string>();
+  let remaining = [...list];
+
+  while (remaining.length > 0) {
+    const ready = remaining.filter(
+      (node) => !node.parentId || !idSet.has(node.parentId) || placed.has(node.parentId),
+    );
+    // Kalau tidak ada yang siap (seharusnya mustahil — pohon sehat), masukkan
+    // sisanya apa adanya supaya loop tidak abadi.
+    const batch = ready.length > 0 ? ready : remaining;
+    for (const node of batch) {
+      ordered.push(node);
+      placed.add(node.id);
+    }
+    remaining = remaining.filter((node) => !placed.has(node.id));
+  }
+  return ordered;
+}
+
 export class LocalRepository {
   // --------------------------------------------------------------- Folder
 
   async listFolders(): Promise<Folder[]> {
     const rows = await db.select().from(folders).orderBy(asc(folders.sortOrder), asc(folders.name));
-    return rows.map(toFolder);
+    return rows.map((folder) => ({ ...folder }));
   }
 
   async createFolder(input: { name: string; parentId?: string | null; color?: string }): Promise<Folder> {
@@ -57,7 +85,7 @@ export class LocalRepository {
       updatedAt: timestamp,
     };
     await db.insert(folders).values(row);
-    return toFolder(row);
+    return { ...row };
   }
 
   async updateFolder(
@@ -85,62 +113,29 @@ export class LocalRepository {
     await db.delete(folders).where(eq(folders.id, id));
   }
 
-  // ----------------------------------------------------------------- Maps
-
-  async listMaps(filter: MapFilter = {}): Promise<IdeaMap[]> {
-    const conditions = [eq(maps.isArchived, filter.archived ?? false)];
-    if (filter.favorite !== undefined) conditions.push(eq(maps.isFavorite, filter.favorite));
-
-    let rows = await db
-      .select()
-      .from(maps)
-      .where(and(...conditions))
-      .orderBy(desc(maps.updatedAt));
-
-    if (filter.folderId !== undefined) {
-      rows = rows.filter((row) => (row.folderId ?? null) === (filter.folderId || null));
-    }
-
-    if (filter.tagId) {
-      const allowed = await db
-        .selectDistinct({ mapId: nodes.mapId })
-        .from(nodeTags)
-        .innerJoin(nodes, eq(nodes.id, nodeTags.nodeId))
-        .where(eq(nodeTags.tagId, filter.tagId));
-      const allowedIds = new Set(allowed.map((row) => row.mapId));
-      rows = rows.filter((row) => allowedIds.has(row.id));
-    }
-
-    return rows.map(toIdeaMap);
+  /** Mengembalikan folder yang baru dihapus (undo Ctrl+Z). */
+  async restoreFolder(folder: Folder): Promise<void> {
+    await db.insert(folders).values(folder);
   }
 
-  /** Seluruh map, termasuk yang diarsipkan — dipakai agar dasbor tidak perlu bolak-balik. */
+  // ----------------------------------------------------------------- Maps
+
+  /** Seluruh map — dimuat sekali di awal supaya dasbor tidak perlu bolak-balik. */
   async listAllMaps(): Promise<IdeaMap[]> {
     const rows = await db.select().from(maps).orderBy(desc(maps.updatedAt));
-    return rows.map(toIdeaMap);
+    return rows.map((map) => ({ ...map }));
   }
 
   async getMap(id: string): Promise<IdeaMap | null> {
     const [row] = await db.select().from(maps).where(eq(maps.id, id)).limit(1);
-    return row ? toIdeaMap(row) : null;
+    return row ? { ...row } : null;
   }
 
-  /**
-   * Membuat map baru.
-   *
-   * `createdAt` / `updatedAt` / `isFavorite` hanya diisi oleh data contoh:
-   * waktu yang berbeda-beda membuat urutan "Terakhir diubah" langsung terlihat
-   * sejak aplikasi pertama dibuka, bukan tampak seperti tidak bekerja.
-   */
   async createMap(input: {
     title: string;
     summary?: string;
-    isSample?: boolean;
     folderId?: string | null;
     color?: string;
-    isFavorite?: boolean;
-    createdAt?: number;
-    updatedAt?: number;
   }): Promise<IdeaMap> {
     const timestamp = now();
     const total = await db.select({ id: maps.id }).from(maps);
@@ -148,23 +143,19 @@ export class LocalRepository {
       id: newId(),
       title: input.title.trim() || "Untitled map",
       summary: input.summary ?? "",
-      isFavorite: input.isFavorite ?? false,
-      isArchived: false,
-      isSample: input.isSample ?? false,
+      isPinned: false,
       folderId: input.folderId ?? null,
       color: input.color ?? colorFor(total.length),
-      createdAt: input.createdAt ?? timestamp,
-      updatedAt: input.updatedAt ?? timestamp,
+      createdAt: timestamp,
+      updatedAt: timestamp,
     };
     await db.insert(maps).values(row);
-    return toIdeaMap(row);
+    return { ...row };
   }
 
   async updateMap(
     id: string,
-    patch: Partial<
-      Pick<IdeaMap, "title" | "summary" | "isFavorite" | "isArchived" | "folderId" | "color">
-    >,
+    patch: Partial<Pick<IdeaMap, "title" | "summary" | "isPinned" | "folderId" | "color">>,
   ): Promise<void> {
     await db
       .update(maps)
@@ -177,20 +168,14 @@ export class LocalRepository {
     await db.delete(maps).where(eq(maps.id, id));
   }
 
-  async deleteSampleMaps(): Promise<number> {
-    const rows = await db.select({ id: maps.id }).from(maps).where(eq(maps.isSample, true));
-    if (rows.length === 0) return 0;
-    await db.delete(maps).where(eq(maps.isSample, true));
-    return rows.length;
-  }
-
-  async hasSampleMaps(): Promise<boolean> {
-    const rows = await db
-      .select({ id: maps.id })
-      .from(maps)
-      .where(eq(maps.isSample, true))
-      .limit(1);
-    return rows.length > 0;
+  /** Mengembalikan map beserta seluruh cabangnya yang baru dihapus (undo Ctrl+Z). */
+  async restoreMap(map: IdeaMap, nodeList: IdeaNode[]): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.insert(maps).values(map);
+      if (nodeList.length > 0) {
+        await tx.insert(nodes).values(parentsFirst(nodeList));
+      }
+    });
   }
 
   /**
@@ -211,8 +196,7 @@ export class LocalRepository {
       ...source,
       id: newId(),
       title: `${source.title} ${suffix}`,
-      isSample: false,
-      isFavorite: false,
+      isPinned: false,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -267,7 +251,7 @@ export class LocalRepository {
       .from(nodes)
       .where(eq(nodes.mapId, mapId))
       .orderBy(asc(nodes.sortOrder), asc(nodes.createdAt));
-    return rows.map(toIdeaNode);
+    return rows.map((node) => ({ ...node }));
   }
 
   /**
@@ -282,21 +266,12 @@ export class LocalRepository {
       .select()
       .from(nodes)
       .orderBy(asc(nodes.sortOrder), asc(nodes.createdAt));
-    return rows.map(toIdeaNode);
+    return rows.map((node) => ({ ...node }));
   }
 
   async getNode(id: string): Promise<IdeaNode | null> {
     const [row] = await db.select().from(nodes).where(eq(nodes.id, id)).limit(1);
-    return row ? toIdeaNode(row) : null;
-  }
-
-  async getRootNode(mapId: string): Promise<IdeaNode | null> {
-    const [row] = await db
-      .select()
-      .from(nodes)
-      .where(and(eq(nodes.mapId, mapId), isNull(nodes.parentId)))
-      .limit(1);
-    return row ? toIdeaNode(row) : null;
+    return row ? { ...row } : null;
   }
 
   async createNode(input: {
@@ -334,7 +309,7 @@ export class LocalRepository {
 
     await db.insert(nodes).values(row);
     await this.touchMap(input.mapId, timestamp);
-    return toIdeaNode(row);
+    return { ...row };
   }
 
   async updateNode(
@@ -371,14 +346,11 @@ export class LocalRepository {
     if (node) await this.touchMap(node.mapId, updatedAt);
   }
 
-  /** Menyimpan posisi beberapa kartu sekaligus setelah ditarik pengguna. */
   /**
    * Menyimpan posisi kartu di kanvas.
    *
    * `pinned = true` untuk kartu yang DITARIK pengguna: posisinya dikunci supaya
-   * tata letak otomatis tidak memindahkannya lagi. Untuk hasil tombol "Susun
-   * ulang", nilainya `false` — kalau tidak, semua kartu akan dianggap hasil
-   * tarikan dan tata letak berikutnya tidak pernah bisa merapikannya.
+   * tata letak otomatis tidak memindahkannya lagi.
    */
   async savePositions(
     positions: Array<{ id: string; x: number; y: number }>,
@@ -393,6 +365,12 @@ export class LocalRepository {
     const node = await this.getNode(id);
     await db.delete(nodes).where(eq(nodes.id, id));
     if (node) await this.touchMap(node.mapId, now());
+  }
+
+  /** Mengembalikan cabang-cabang yang baru dihapus (undo Ctrl+Z). */
+  async restoreNodes(nodeList: IdeaNode[]): Promise<void> {
+    if (nodeList.length === 0) return;
+    await db.insert(nodes).values(parentsFirst(nodeList));
   }
 
   /**
@@ -414,7 +392,7 @@ export class LocalRepository {
         throw new Error("Tidak bisa memindahkan cabang ke map yang berbeda.");
       }
       const siblings = await this.listNodes(node.mapId);
-      if (descendants(siblings, id).has(newParentId)) {
+      if (descendantIds(siblings, id).has(newParentId)) {
         throw new Error("Tidak bisa memindahkan cabang ke dalam cabang turunannya sendiri.");
       }
     }
@@ -431,80 +409,7 @@ export class LocalRepository {
     await db.update(maps).set({ updatedAt: timestamp }).where(eq(maps.id, mapId));
   }
 
-  // ------------------------------------------------------------- Pencarian
-
-  async search(query: string, limit = 60): Promise<SearchHit[]> {
-    const needle = query.trim();
-    if (needle.length === 0) return [];
-    const pattern = `%${needle.replace(/[%_]/g, (char) => `\\${char}`)}%`;
-
-    const rows = await db
-      .select({
-        mapId: nodes.mapId,
-        mapTitle: maps.title,
-        nodeId: nodes.id,
-        nodeTitle: nodes.title,
-        body: nodes.body,
-      })
-      .from(nodes)
-      .innerJoin(maps, eq(maps.id, nodes.mapId))
-      .where(or(like(nodes.title, pattern), like(nodes.body, pattern)))
-      .orderBy(desc(nodes.updatedAt))
-      .limit(limit);
-
-    const hits: SearchHit[] = rows.map((row) => {
-      const inTitle = row.nodeTitle.toLowerCase().includes(needle.toLowerCase());
-      return {
-        mapId: row.mapId,
-        mapTitle: row.mapTitle,
-        nodeId: row.nodeId,
-        nodeTitle: row.nodeTitle,
-        snippet: buildSnippet(stripHtml(row.body), needle),
-        matchedIn: inTitle ? "title" : "body",
-      };
-    });
-
-    const tagMatches = await this.searchByTag(needle, limit - hits.length);
-    return [...hits, ...tagMatches].slice(0, limit);
-  }
-
-  private async searchByTag(needle: string, remaining: number): Promise<SearchHit[]> {
-    if (remaining <= 0) return [];
-
-    const matched = await db.select().from(tags).where(like(tags.name, `%${needle}%`)).limit(20);
-    if (matched.length === 0) return [];
-
-    const rows = await db
-      .select({
-        mapId: nodes.mapId,
-        mapTitle: maps.title,
-        nodeId: nodes.id,
-        nodeTitle: nodes.title,
-        tagName: tags.name,
-      })
-      .from(nodeTags)
-      .innerJoin(nodes, eq(nodes.id, nodeTags.nodeId))
-      .innerJoin(maps, eq(maps.id, nodes.mapId))
-      .innerJoin(tags, eq(tags.id, nodeTags.tagId))
-      .where(inArray(tags.id, matched.map((tag) => tag.id)))
-      .limit(remaining);
-
-    return rows.map((row) => ({
-      mapId: row.mapId,
-      mapTitle: row.mapTitle,
-      nodeId: row.nodeId,
-      nodeTitle: row.nodeTitle,
-      snippet: `Tag: ${row.tagName}`,
-      matchedIn: "tag" as const,
-    }));
-  }
-
   // ------------------------------------------------------------------ Tags
-
-  async listTags(): Promise<Tag[]> {
-    const rows = await db.select().from(tags).orderBy(asc(tags.name));
-    return rows.map((row) => ({ id: row.id, name: row.name, color: row.color }));
-  }
 
   /** Tag per cabang untuk SEMUA map, dalam satu query. Dipakai saat aplikasi dibuka. */
   async tagMapAll(): Promise<Record<string, string[]>> {
@@ -534,14 +439,6 @@ export class LocalRepository {
       (out[row.nodeId] ??= []).push(row.name);
     }
     return out;
-  }
-
-  async tagIdsForNode(nodeId: string): Promise<string[]> {
-    const rows = await db
-      .select({ tagId: nodeTags.tagId })
-      .from(nodeTags)
-      .where(eq(nodeTags.nodeId, nodeId));
-    return rows.map((row) => row.tagId);
   }
 
   /** Mengganti seluruh tag sebuah cabang. Nama tag dibuat otomatis bila baru. */
@@ -579,99 +476,6 @@ export class LocalRepository {
       .values({ key, value })
       .onConflictDoUpdate({ target: settings.key, set: { value } });
   }
-}
-
-// --------------------------------------------------------------- Pemetaan
-
-function toFolder(row: {
-  id: string;
-  name: string;
-  color: string;
-  parentId: string | null;
-  sortOrder: number;
-  createdAt: number;
-  updatedAt: number;
-}): Folder {
-  return { ...row };
-}
-
-function toIdeaMap(row: {
-  id: string;
-  title: string;
-  summary: string;
-  isFavorite: boolean;
-  isArchived: boolean;
-  isSample: boolean;
-  folderId: string | null;
-  color: string | null;
-  createdAt: number;
-  updatedAt: number;
-}): IdeaMap {
-  return { ...row };
-}
-
-function toIdeaNode(row: {
-  id: string;
-  mapId: string;
-  parentId: string | null;
-  title: string;
-  body: string;
-  color: string | null;
-  x: number;
-  y: number;
-  sortOrder: number;
-  isCollapsed: boolean;
-  bodyHidden: boolean;
-  pinned: boolean;
-  version: number;
-  createdAt: number;
-  updatedAt: number;
-}): IdeaNode {
-  return { ...row };
-}
-
-// -------------------------------------------------------------- Bantuan
-
-/** Semua id keturunan sebuah cabang, dihitung dari daftar datar. */
-export function descendants(nodes: IdeaNode[], id: string): Set<string> {
-  const bucket = new Map<string, string[]>();
-  for (const node of nodes) {
-    if (!node.parentId) continue;
-    const list = bucket.get(node.parentId) ?? [];
-    list.push(node.id);
-    bucket.set(node.parentId, list);
-  }
-
-  const out = new Set<string>();
-  const stack = [...(bucket.get(id) ?? [])];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    if (out.has(current)) continue;
-    out.add(current);
-    stack.push(...(bucket.get(current) ?? []));
-  }
-  return out;
-}
-
-export function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** Mengambil ~90 karakter di sekitar kata yang cocok, dengan elipsis. */
-function buildSnippet(text: string, needle: string, radius = 45): string {
-  const index = text.toLowerCase().indexOf(needle.toLowerCase());
-  if (index === -1) return text.slice(0, radius * 2) + (text.length > radius * 2 ? "…" : "");
-
-  const start = Math.max(0, index - radius);
-  const end = Math.min(text.length, index + needle.length + radius);
-  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }
 
 /** Satu instance untuk seluruh aplikasi. */

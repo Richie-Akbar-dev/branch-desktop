@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { childrenOf } from "@/data/layout";
+import { childrenOf, rootsOf } from "@/data/layout";
 import type { IdeaNode } from "@/data/types";
 import { toPlainText } from "@/lib/richText";
 import { useI18n } from "@/i18n";
@@ -31,7 +31,7 @@ export function Outline() {
     <div className="outline">
       <p className="outline-hint">{t("outline.hint")}</p>
       <ul className="tree">
-        {roots(ws.activeNodes).map((node) => (
+        {rootsOf(ws.activeNodes).map((node) => (
           <Row
             key={node.id}
             node={node}
@@ -141,12 +141,4 @@ function Row({
       )}
     </li>
   );
-}
-
-/** Cabang yatim tetap muncul di akar, sama seperti di kanvas. */
-function roots(nodes: IdeaNode[]): IdeaNode[] {
-  const ids = new Set(nodes.map((node) => node.id));
-  return nodes
-    .filter((node) => !node.parentId || !ids.has(node.parentId))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
 }

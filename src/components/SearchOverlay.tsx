@@ -67,8 +67,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           {results.map((hit, position) => (
             <button
               key={`${hit.nodeId}-${position}`}
-              className="res"
-              style={position === index ? { background: "#fbf7f1" } : undefined}
+              className={"res" + (position === index ? " active" : "")}
               onMouseEnter={() => setIndex(position)}
               onClick={() => open(position)}
             >
@@ -76,7 +75,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
                 <Mark text={hit.nodeTitle} query={query} />
               </span>
               <span className="r2">
-                {hit.mapTitle} · {t("search.in")} {t(WHERE[hit.matchedIn])} —{" "}
+                {hit.mapTitle || t("map.untitled")} · {t("search.in")} {t(WHERE[hit.matchedIn])} —{" "}
                 <Mark text={hit.snippet || "—"} query={query} />
               </span>
             </button>

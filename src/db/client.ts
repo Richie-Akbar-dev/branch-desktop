@@ -54,10 +54,3 @@ export async function initDatabase(): Promise<void> {
 export async function databasePath(): Promise<string> {
   return invoke<string>("db_path");
 }
-
-export type DatabaseStats = { maps: number; nodes: number; tags: number };
-
-/** Ringkasan isi database, ditampilkan di halaman Settings. */
-export async function databaseStats(): Promise<DatabaseStats> {
-  return invoke<DatabaseStats>("db_stats");
-}

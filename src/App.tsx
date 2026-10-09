@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DialogHost } from "@/components/DialogHost";
 import { Library } from "@/components/Library";
 import { SearchOverlay } from "@/components/SearchOverlay";
@@ -9,13 +9,19 @@ import { buildI18n, I18nContext, isLang, useI18n, type Lang } from "@/i18n";
 import { SettingsView } from "@/views/SettingsView";
 import { WorkspaceView } from "@/views/WorkspaceView";
 import { WorkspaceProvider, useWorkspace } from "@/state/workspace";
+import {
+  applyTheme,
+  isThemePref,
+  ThemeContext,
+  type ThemePref,
+} from "@/state/theme";
 
 /**
  * Titik masuk.
  *
  * Urutannya penting:
  *   1. Buka database dan terapkan migrasi
- *   2. Baca preferensi bahasa yang tersimpan
+ *   2. Baca preferensi bahasa dan tema yang tersimpan
  *   3. Baru tampilkan antarmuka — dan provider ruang kerja memuat seluruh isi
  *      database setelah ini
  *
@@ -23,8 +29,9 @@ import { WorkspaceProvider, useWorkspace } from "@/state/workspace";
  * "no such table", dan errornya muncul jauh dari penyebabnya.
  */
 export default function App() {
-  const [lang, setLang] = useState<Lang>("mix");
+  const [lang, setLang] = useState<Lang>("id");
   const [languageReady, setLanguageReady] = useState(false);
+  const [themePref, setThemePrefState] = useState<ThemePref>("system");
 
   useEffect(() => {
     void (async () => {
@@ -32,12 +39,31 @@ export default function App() {
         await initDatabase();
         const saved = await repo.getSetting("language");
         if (isLang(saved)) setLang(saved);
+        // Nilai lama "mix" (bahasa campuran) otomatis jatuh ke "id" karena
+        // isLang() hanya menerima "id" | "en".
+        const savedTheme = await repo.getSetting("theme");
+        if (isThemePref(savedTheme)) setThemePrefState(savedTheme);
       } catch {
         // Kalau database gagal dibuka, provider ruang kerja yang akan
-        // menampilkan pesannya — di sini cukup lanjut dengan bahasa bawaan.
+        // menampilkan pesannya — di sini cukup lanjut dengan bawaan.
       }
       setLanguageReady(true);
     })();
+  }, []);
+
+  /* Terapkan tema + ikuti perubahan OS selama preferensinya "system". */
+  useEffect(() => {
+    applyTheme(themePref);
+    if (themePref !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [themePref]);
+
+  const setThemePref = useCallback((next: ThemePref) => {
+    setThemePrefState(next);
+    void repo.setSetting("theme", next);
   }, []);
 
   // Mengubah bahasa langsung disimpan ke database, jadi pilihannya bertahan
@@ -53,11 +79,13 @@ export default function App() {
 
   return (
     <I18nContext.Provider value={i18n}>
-      {languageReady && (
-        <WorkspaceProvider>
-          <Shell />
-        </WorkspaceProvider>
-      )}
+      <ThemeContext.Provider value={{ pref: themePref, setPref: setThemePref }}>
+        {languageReady && (
+          <WorkspaceProvider>
+            <Shell />
+          </WorkspaceProvider>
+        )}
+      </ThemeContext.Provider>
     </I18nContext.Provider>
   );
 }
@@ -68,19 +96,46 @@ function Shell() {
   const { t } = useI18n();
   const [searchOpen, setSearchOpen] = useState(false);
 
-  /* Ctrl+K membuka pencarian dari layar mana pun. */
+  /* Pintasan global: Ctrl+K pencarian, Ctrl+S simpan, Ctrl+Z undo. */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      const mod = event.ctrlKey || event.metaKey;
+
+      if (mod && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearchOpen(true);
-      } else if (event.key === "Escape") {
+        return;
+      }
+
+      if (mod && event.key.toLowerCase() === "s") {
+        // Semua perubahan sebenarnya sudah langsung masuk ke SQLite; Ctrl+S
+        // memberi kepastian visual yang sama seperti aplikasi lain.
+        event.preventDefault();
+        ws.noteSaved();
+        return;
+      }
+
+      if (mod && !event.shiftKey && event.key.toLowerCase() === "z") {
+        // Jangan menelan Ctrl+Z milik kotak teks — undo di sini khusus
+        // penghapusan, bukan undo ketikan.
+        const active = document.activeElement;
+        const typing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (typing) return;
+        event.preventDefault();
+        ws.undo();
+        return;
+      }
+
+      if (event.key === "Escape") {
         setSearchOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [ws]);
 
   return (
     <div className="shell full">

@@ -43,10 +43,8 @@ export const maps = sqliteTable(
     title: text("title").notNull(),
     /** Ringkasan singkat yang tampil di kartu library. */
     summary: text("summary").notNull().default(""),
-    isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
-    isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
-    /** true untuk map contoh ("Launch My Coffee Shop"), supaya bisa dibedakan. */
-    isSample: integer("is_sample", { mode: "boolean" }).notNull().default(false),
+    /** true = map disematkan, selalu tampil paling atas di dasbor. */
+    isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
     /** Folder induknya. null = berada di akar dasbor. */
     folderId: text("folder_id"),
     /** Warna map di dasbor. null = pakai abu-abu bawaan. */
@@ -54,10 +52,7 @@ export const maps = sqliteTable(
     createdAt: integer("created_at", { mode: "number" }).notNull(),
     updatedAt: integer("updated_at", { mode: "number" }).notNull(),
   },
-  (table) => [
-    index("maps_updated_at_idx").on(table.updatedAt),
-    index("maps_flags_idx").on(table.isArchived, table.isFavorite),
-  ],
+  (table) => [index("maps_updated_at_idx").on(table.updatedAt)],
 );
 
 /**
