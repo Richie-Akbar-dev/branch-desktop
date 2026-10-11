@@ -28,7 +28,6 @@ import type {
   IdeaNode,
   LibraryFilter,
   SearchHit,
-  SortMode,
 } from "@/data/types";
 
 export type Screen = "library" | "workspace" | "settings";
@@ -76,8 +75,9 @@ type WorkspaceValue = {
   setLibQuery: (q: string) => void;
   iconSize: IconSize;
   setIconSize: (size: IconSize) => void;
-  sort: SortMode;
-  setSort: (sort: SortMode) => void;
+  /** Map yang baru dibuat dan kolom namanya sedang menunggu diisi. null = tidak ada. */
+  freshMapId: string | null;
+  clearFreshMap: () => void;
 
   /* ── Map ──────────────────────────────────────────────────────────── */
   createMap: (folderId?: string | null) => void;
@@ -173,7 +173,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [libQuery, setLibQuery] = useState("");
   const [iconSize, setIconSize] = useState<IconSize>("medium");
-  const [sort, setSort] = useState<SortMode>("name");
+  const [freshMapId, setFreshMapId] = useState<string | null>(null);
 
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -252,6 +252,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const openMap = useCallback(
     (id: string) => {
       undoStack.current = [];
+      void repo.markOpened(id);
+      setMaps((current) =>
+        current.map((map) => (map.id === id ? { ...map, lastOpenedAt: Date.now() } : map)),
+      );
       setActiveMapId(id);
       setActiveNodeId(null);
       setScreen("workspace");
@@ -322,6 +326,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const [fresh, allNodes] = await Promise.all([repo.listAllMaps(), repo.listAllNodes()]);
         setMaps(fresh);
         setNodes(allNodes);
+        // Kolom nama kartu baru langsung aktif; tetap di dasbor, tidak membuka kanvas.
+        setFreshMapId(map.id);
         say(t("toast.newMap"));
       })();
     },
@@ -342,8 +348,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const renameMap = useCallback(
-    (id: string, title: string) => patchMap(id, { title: title || "Tanpa judul" }),
-    [patchMap],
+    (id: string, title: string) => patchMap(id, { title: title || t("map.untitled") }),
+    [patchMap, t],
   );
 
   const toggleFavorite = useCallback(
@@ -703,6 +709,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const openHit = useCallback(
     (hit: SearchHit) => {
       undoStack.current = [];
+      void repo.markOpened(hit.mapId);
+      setMaps((current) =>
+        current.map((map) => (map.id === hit.mapId ? { ...map, lastOpenedAt: Date.now() } : map)),
+      );
       setFilter("all");
       setFolderId(null);
       setActiveMapId(hit.mapId);
@@ -738,8 +748,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setLibQuery,
     iconSize,
     setIconSize,
-    sort,
-    setSort,
+    freshMapId,
+    clearFreshMap: () => setFreshMapId(null),
     createMap,
     renameMap,
     deleteMap,

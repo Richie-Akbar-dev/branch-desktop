@@ -416,3 +416,10 @@
     color:#fff;padding:9px 16px;border-radius:9px;font-size:13.5px;box-shadow:var(--shadow-lg);
     opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:80}
   .toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ── Dasbor: gaya yang sebelumnya ditulis sebagai atribut inline ─────── */
+.app-title-logo{font-size:1.2rem;font-weight:700;padding:0 12px}
+.lib-empty{text-align:center;padding:52px 20px}
+.lib-new{margin-left:16px}
+/* Kolom nama kartu baru: tampil seperti judul, dengan garis fokus saat diedit. */
+.nm-edit{font:inherit;font-weight:600;width:100%;padding:2px 6px;border-radius:6px}

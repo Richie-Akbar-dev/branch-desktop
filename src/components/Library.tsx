@@ -1,21 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileIcon } from "@/components/Icons";
-import { useI18n } from "@/i18n";
+import { useI18n, type Lang } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
 import type { IdeaMap } from "@/data/types";
 
-function formatDate(ts: number): string {
-  const d = new Date(ts);
+/** Tanggal ringkas untuk kartu: "Hari ini 09:30", "Kemarin 14:05", atau "3 Mei". */
+function formatDate(ts: number, lang: Lang, today: string, yesterday: string): string {
+  const date = new Date(ts);
   const now = new Date();
-  const isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday = d.getDate() === yesterday.getDate() && d.getMonth() === yesterday.getMonth() && d.getFullYear() === yesterday.getFullYear();
-  const time = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
-  if (isToday) return `Hari ini ${time}`;
-  if (isYesterday) return `Kemarin ${time}`;
-  const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-  return `${d.getDate()} ${months[d.getMonth()]}`;
+  const locale = lang === "en" ? "en-US" : "id-ID";
+  const yesterdayDate = new Date(now);
+  yesterdayDate.setDate(now.getDate() - 1);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
+  if (date.toDateString() === now.toDateString()) return `${today} ${time}`;
+  if (date.toDateString() === yesterdayDate.toDateString()) return `${yesterday} ${time}`;
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(date);
 }
 
 /**
@@ -31,6 +30,16 @@ export function Library() {
   const { t, tf, lang } = useI18n();
 
   const crossFolder = ws.filter !== "all";
+
+  /* Bilah folder hanya menampilkan folder tingkat atas. Sub-folder dibuka dari induknya. */
+  const topFolders = useMemo(() => ws.folders.filter((folder) => !folder.parentId), [ws.folders]);
+
+  /* Jumlah cabang per map, dihitung sekali untuk semua kartu. */
+  const branchCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of ws.nodes) counts.set(node.mapId, (counts.get(node.mapId) ?? 0) + 1);
+    return counts;
+  }, [ws.nodes]);
 
   const folders = useMemo(() => {
     if (crossFolder) return [];
@@ -58,11 +67,9 @@ export function Library() {
         )
       : filtered;
 
-    const sorted = [...searched];
-    if (ws.sort === "updated") sorted.sort((a, b) => b.updatedAt - a.updatedAt);
-    else sorted.sort((a, b) => a.title.localeCompare(b.title, lang === "en" ? "en" : "id"));
-    return sorted;
-  }, [ws.maps, ws.folderId, ws.filter, ws.libQuery, ws.sort, crossFolder, lang]);
+    // Selalu dari yang paling baru dibuka.
+    return [...searched].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+  }, [ws.maps, ws.folderId, ws.filter, ws.libQuery, crossFolder]);
 
   const [menu, setMenu] = useState<{
     kind: "folder" | "map";
@@ -81,10 +88,28 @@ export function Library() {
     const close = (event: MouseEvent) => {
       if (!(event.target as HTMLElement).closest("#itemMenu")) setMenu(null);
     };
+    const closeOnResize = () => setMenu(null);
     document.addEventListener("mousedown", close);
-    window.addEventListener("resize", () => setMenu(null));
-    return () => document.removeEventListener("mousedown", close);
+    window.addEventListener("resize", closeOnResize);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("resize", closeOnResize);
+    };
   }, [menu]);
+
+  /* Ctrl+N membuat map baru. Komponen ini hanya tampil di dasbor, jadi tombol ini
+     tidak aktif di halaman lain. Map langsung dibuat dengan nama default, dan
+     kolom namanya diaktifkan di kartu tanpa berpindah ke kanvas. */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "n" || ws.dialog) return;
+      event.preventDefault();
+      ws.createMap(ws.folderId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ws]);
 
   /** Melepas map ke sebuah wadah: folder, map lain, atau remah roti. */
   function dropOn(target: string | null) {
@@ -113,9 +138,7 @@ export function Library() {
     <div className="library">
       {/* ── Bilah perkakas ─────────────────────────────────────────────── */}
       <div className="lib-bar">
-        <div className="app-title-logo" style={{ fontSize: "1.2rem", fontWeight: "bold", padding: "0 12px" }}>
-          Branch
-        </div>
+        <div className="app-title-logo">Branch</div>
 
         <input
           className="lib-search"
@@ -125,9 +148,6 @@ export function Library() {
         />
 
         <div className="lib-tools">
-          <button onClick={() => ws.setSort(ws.sort === "name" ? "updated" : "name")}>
-            {t(ws.sort === "name" ? "lib.sortName" : "lib.sortUpdated")}
-          </button>
           <button onClick={ws.goSettings} title={t("nav.settings")}>
             ⚙
           </button>
@@ -138,9 +158,9 @@ export function Library() {
       <div className="lib-body">
         <div className="folder-tabs">
           <button className={ws.folderId === null ? "active" : ""} onClick={() => { ws.setFolderId(null); ws.setLibQuery(""); }}>
-            Semua
+            {t("folder.all")}
           </button>
-          {ws.folders.map((folder) => (
+          {topFolders.map((folder) => (
             <button
               key={folder.id}
               className={ws.folderId === folder.id ? "active" : ""}
@@ -152,7 +172,7 @@ export function Library() {
         </div>
 
         {maps.length === 0 ? (
-          <p className="empty" style={{ textAlign: "center", padding: "52px 20px" }}>
+          <p className="empty lib-empty">
             {t("lib.empty")}
           </p>
         ) : (
@@ -162,7 +182,12 @@ export function Library() {
                 key={map.id}
                 map={map}
                 showFolder={crossFolder}
-                branchCount={ws.nodes.filter((node) => node.mapId === map.id).length}
+                branchCount={branchCounts.get(map.id) ?? 0}
+                renaming={ws.freshMapId === map.id}
+                onRename={(title) => {
+                  ws.clearFreshMap();
+                  if (title !== null) ws.renameMap(map.id, title);
+                }}
                 dragging={draggingId === map.id}
                 drop={dropTarget === map.id}
                 onDragStart={() => setDraggingId(map.id)}
@@ -193,13 +218,49 @@ export function Library() {
         <span>{tf("lib.status", { f: folders.length, m: maps.length })}</span>
         <span className="grow" />
         <span>{t("lib.dragHint")}</span>
-        <button className="primary" style={{ marginLeft: 16 }} onClick={() => ws.createMap(ws.folderId)}>
+        <button className="primary lib-new" onClick={() => ws.createMap(ws.folderId)}>
           {t("nav.newMap")}
         </button>
       </div>
 
       {menu && <ItemMenu menu={menu} close={() => setMenu(null)} />}
     </div>
+  );
+}
+
+/** Kolom nama kartu baru. Enter atau klik di luar menyimpan, Esc membiarkan nama default. */
+function RenameField({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }) {
+  const ref = useRef<HTMLInputElement | null>(null);
+  const finished = useRef(false);
+  const [text, setText] = useState(initial);
+
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
+  // Enter, Esc, dan blur bisa terjadi berurutan; hanya yang pertama yang dihitung.
+  const finish = (value: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(value);
+  };
+
+  return (
+    <input
+      ref={ref}
+      className="nm-edit"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") finish(text);
+        else if (event.key === "Escape") finish(null);
+      }}
+      onBlur={() => finish(text)}
+    />
   );
 }
 
@@ -217,6 +278,8 @@ function MapCard({
   onDrop,
   onOpen,
   onMenu,
+  renaming,
+  onRename,
 }: {
   map: IdeaMap;
   showFolder: boolean;
@@ -231,14 +294,16 @@ function MapCard({
   onDrop: (event: React.DragEvent) => void;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
+  renaming: boolean;
+  onRename: (title: string | null) => void;
 }) {
-  const { tf } = useI18n();
+  const { t, tf, lang } = useI18n();
 
   return (
     <div
       className={"item new-card" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
       title={map.title}
-      draggable
+      draggable={!renaming}
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", map.id);
         event.dataTransfer.effectAllowed = "move";
@@ -255,7 +320,11 @@ function MapCard({
       style={{ backgroundColor: map.color ? `${map.color}22` : undefined }}
     >
       <div className="card-top">
-        <span className="nm">{map.title}</span>
+        {renaming ? (
+          <RenameField initial={map.title} onDone={onRename} />
+        ) : (
+          <span className="nm">{map.title}</span>
+        )}
         <button
           className="dots"
           title="…"
@@ -271,7 +340,9 @@ function MapCard({
         <span className="summary">{map.summary || tf("lib.mapMeta", { n: branchCount })}</span>
       </div>
       <div className="card-bot">
-        <span className="date">{formatDate(map.updatedAt)}</span>
+        <span className="date">
+          {formatDate(map.updatedAt, lang, t("date.today"), t("date.yesterday"))}
+        </span>
         <span className="ic">
           <FileIcon />
         </span>
