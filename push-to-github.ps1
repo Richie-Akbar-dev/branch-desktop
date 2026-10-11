@@ -89,12 +89,14 @@ git rev-parse --git-dir 2>$null | Out-Null
 $repoSehat = ($LASTEXITCODE -eq 0) -and (Test-Path ".git")
 
 if (-not $repoSehat) {
+    # Folder .git yang tidak bisa dibaca TIDAK dihapus otomatis: di sana ada
+    # seluruh riwayat commit. Hentikan skrip dan biarkan pengguna memutuskan.
     if (Test-Path ".git") {
-        Tulis "  [4/5] folder .git ada tapi tidak bisa dibaca — membuat ulang" "Yellow"
-        Remove-Item -Recurse -Force ".git"
-    } else {
-        Tulis "  [4/5] belum ada repositori git — menyiapkan sekarang" "Yellow"
-    } "Yellow"
+        Gagal "folder .git ada tapi git tidak bisa membacanya. Skrip tidak menghapusnya supaya riwayatmu aman.
+  Periksa dengan:  git status
+  Perbaiki atau pindahkan folder .git secara manual, lalu jalankan skrip ini lagi."
+    }
+    Tulis "  [4/5] belum ada repositori git — menyiapkan sekarang" "Yellow"
 
     $namaGit  = git config --global user.name
     $emailGit = git config --global user.email

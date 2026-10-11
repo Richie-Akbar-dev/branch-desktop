@@ -82,12 +82,14 @@ else
 fi
 
 if [ "$REPO_SEHAT" -eq 0 ]; then
+  # Folder .git yang tidak bisa dibaca TIDAK dihapus otomatis: di sana ada
+  # seluruh riwayat commit. Hentikan skrip dan biarkan pengguna memutuskan.
   if [ -d .git ]; then
-    kuning "  [4/5] folder .git ada tapi tidak bisa dibaca — membuat ulang"
-    rm -rf .git
-  else
-    kuning "  [4/5] belum ada repositori git — menyiapkan sekarang"
+    gagal "folder .git ada tapi git tidak bisa membacanya. Skrip tidak menghapusnya supaya riwayatmu aman.
+  Periksa dengan:  git status
+  Perbaiki atau pindahkan folder .git secara manual, lalu jalankan skrip ini lagi."
   fi
+  kuning "  [4/5] belum ada repositori git — menyiapkan sekarang"
 
   if [ -z "$(git config --global user.name || true)" ] || [ -z "$(git config --global user.email || true)" ]; then
     gagal "git belum tahu siapa kamu.
