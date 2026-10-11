@@ -288,6 +288,21 @@ export function Canvas() {
         return;
       }
 
+      // Ctrl / Cmd + Z: batalkan tindakan kanvas terakhir. Saat sedang mengetik,
+      // biarkan Ctrl+Z bawaan bekerja di kotak teks (judul atau penjelasan).
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+        const active = document.activeElement;
+        const typing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!typing) {
+          event.preventDefault();
+          void ws.undo();
+        }
+        return;
+      }
+
       // Ctrl / Cmd + M: tambah cabang baru di bawah cabang yang dipilih
       if ((event.ctrlKey || event.metaKey) && event.key === "m") {
         event.preventDefault();

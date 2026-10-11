@@ -389,6 +389,18 @@ export class LocalRepository {
     }
   }
 
+  /**
+   * Memulihkan cabang yang baru dihapus (untuk Ctrl+Z), dengan id dan isi yang sama.
+   * `items` harus diurutkan dari induk ke anak, karena parent_id merujuk ke baris lain.
+   */
+  async restoreNodes(items: IdeaNode[]): Promise<void> {
+    if (items.length === 0) return;
+    for (const node of items) {
+      await db.insert(nodes).values({ ...node });
+    }
+    await this.touchMap(items[0].mapId, now());
+  }
+
   async deleteNode(id: string): Promise<void> {
     const node = await this.getNode(id);
     await db.delete(nodes).where(eq(nodes.id, id));

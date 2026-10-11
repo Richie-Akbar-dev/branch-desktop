@@ -102,6 +102,8 @@ type WorkspaceValue = {
   setNodeTags: (id: string, names: string[]) => void;
   pinNodes: (positions: Array<{ id: string; x: number; y: number }>) => void;
   arrange: () => void;
+  /** Ctrl+Z khusus kanvas: membatalkan tindakan kanvas terakhir. */
+  undo: () => Promise<void>;
 
   /* ── Pencarian ────────────────────────────────────────────────────── */
   search: (query: string) => SearchHit[];
@@ -128,6 +130,21 @@ type WorkspaceValue = {
 };
 
 const WorkspaceContext = createContext<WorkspaceValue | null>(null);
+
+/** Mengurutkan cabang dari induk ke anak, supaya saat dipulihkan induknya lebih dulu. */
+function orderByDepth(items: IdeaNode[], all: IdeaNode[]): IdeaNode[] {
+  const parentOf = new Map(all.map((node) => [node.id, node.parentId]));
+  const depthOf = (node: IdeaNode): number => {
+    let depth = 0;
+    let parent = node.parentId;
+    while (parent && parentOf.has(parent) && depth <= all.length) {
+      depth += 1;
+      parent = parentOf.get(parent) ?? null;
+    }
+    return depth;
+  };
+  return [...items].sort((a, b) => depthOf(a) - depthOf(b));
+}
 
 export function useWorkspace(): WorkspaceValue {
   const value = useContext(WorkspaceContext);
@@ -161,6 +178,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+
+  /* Riwayat Ctrl+Z khusus kanvas. Setiap entri berisi cara membalik satu tindakan.
+     Dikosongkan saat berpindah map, supaya tidak membalik perubahan di map lain. */
+  const undoStack = useRef<Array<() => Promise<void>>>([]);
+  /* Selalu menunjuk ke data terbaru, dipakai untuk mencatat keadaan sebelum diubah. */
+  const nodesRef = useRef<IdeaNode[]>([]);
+  nodesRef.current = nodes;
 
   const say = useCallback((message: string) => {
     setToast(message);
@@ -211,8 +235,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const tagsOf = useCallback((nodeId: string) => tagsByNode[nodeId] ?? [], [tagsByNode]);
 
   /* ── Bantuan penulisan ke database ──────────────────────────────────── */
-  const persistTags = useCallback(async (mapId: string) => {
-    setTagsByNode(await repo.tagMapForMap(mapId));
+  /* Memuat ulang tag dari SEMUA map. Versi per-map dulu mengganti seluruh state
+     dengan tag satu map, sehingga tag map lain hilang dari UI dan pencarian. */
+  const persistTags = useCallback(async () => {
+    setTagsByNode(await repo.tagMapAll());
   }, []);
 
   /* ── Navigasi ───────────────────────────────────────────────────────── */
@@ -225,6 +251,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openMap = useCallback(
     (id: string) => {
+      undoStack.current = [];
       setActiveMapId(id);
       setActiveNodeId(null);
       setScreen("workspace");
@@ -444,9 +471,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           title: parent ? t("node.newBranch") : t("node.centralIdea"),
           color: parent?.color ?? colorFor(inMap.length),
         });
-        if (parent && parent.isCollapsed) {
+        const expandedParent = Boolean(parent && parent.isCollapsed);
+        if (parent && expandedParent) {
           await repo.updateNode(parent.id, { isCollapsed: false });
         }
+
+        undoStack.current.push(async () => {
+          await repo.deleteNode(created.id);
+          if (parent && expandedParent) await repo.updateNode(parent.id, { isCollapsed: true });
+          setActiveNodeId((current) => (current === created.id ? null : current));
+          setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        });
+
         const allNodes = await repo.listAllNodes();
         setNodes(parent ? applyToNodes(allNodes, mapId) : allNodes);
         setActiveNodeId(created.id);
@@ -466,20 +502,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  /** Menyimpan posisi kartu setelah ditarik. Satu kali tulis untuk semua kartu. */
-  const pinNodes = useCallback((positions: Array<{ id: string; x: number; y: number }>) => {
+  /** Mengembalikan posisi dan status terkunci kartu ke keadaan sebelumnya (untuk Ctrl+Z). */
+  const restorePositions = useCallback(async (before: IdeaNode[]) => {
+    const saved = new Map(before.map((node) => [node.id, node]));
     setNodes((current) =>
       current.map((node) => {
-        const spot = positions.find((item) => item.id === node.id);
-        return spot ? { ...node, x: spot.x, y: spot.y, pinned: true } : node;
+        const spot = saved.get(node.id);
+        return spot ? { ...node, x: spot.x, y: spot.y, pinned: spot.pinned } : node;
       }),
     );
-    void repo.savePositions(positions);
+    for (const spot of before) {
+      await repo.savePositions([{ id: spot.id, x: spot.x, y: spot.y }], spot.pinned);
+    }
   }, []);
+
+  /** Menyimpan posisi kartu setelah ditarik. Satu kali tulis untuk semua kartu. */
+  const pinNodes = useCallback(
+    (positions: Array<{ id: string; x: number; y: number }>) => {
+      const ids = new Set(positions.map((item) => item.id));
+      const before = nodesRef.current.filter((node) => ids.has(node.id));
+      undoStack.current.push(() => restorePositions(before));
+
+      setNodes((current) =>
+        current.map((node) => {
+          const spot = positions.find((item) => item.id === node.id);
+          return spot ? { ...node, x: spot.x, y: spot.y, pinned: true } : node;
+        }),
+      );
+      void repo.savePositions(positions);
+    },
+    [restorePositions],
+  );
+
+  /** Membatalkan tindakan kanvas terakhir. */
+  const undo = useCallback(async () => {
+    const step = undoStack.current.pop();
+    if (!step) {
+      say(t("toast.nothingToUndo"));
+      return;
+    }
+    await step();
+    say(t("toast.undone"));
+  }, [say, t]);
 
   const arrange = useCallback(() => {
     const mapId = activeMapId;
     if (!mapId) return;
+    const before = nodesRef.current.filter((node) => node.mapId === mapId);
+    undoStack.current.push(() => restorePositions(before));
     setNodes((current) => {
       const next = applyToNodes(current, mapId, true);
       const inMap = next.filter((node) => node.mapId === mapId);
@@ -491,14 +561,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return next;
     });
     say(t("toast.arranged"));
-  }, [activeMapId, say]);
+  }, [activeMapId, say, restorePositions]);
 
   const deleteNode = useCallback(
     (id: string) => {
       const mapId = activeMapId;
       if (!mapId) return;
-      const doomed = new Set([id, ...descendantIds(nodes, id)]);
-      setNodes((current) => current.filter((node) => !doomed.has(node.id)));
+      const doomedIds = new Set([id, ...descendantIds(nodes, id)]);
+      // Salinan cabang beserta tagnya, supaya bisa dipulihkan dengan id yang sama.
+      const doomed = orderByDepth(
+        nodes.filter((node) => doomedIds.has(node.id)),
+        nodes,
+      );
+      const savedTags = doomed.map((node) => ({ id: node.id, names: tagsByNode[node.id] ?? [] }));
+      undoStack.current.push(async () => {
+        await repo.restoreNodes(doomed);
+        for (const saved of savedTags) {
+          if (saved.names.length > 0) await repo.setNodeTags(saved.id, saved.names);
+        }
+        setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        await persistTags();
+      });
+
+      setNodes((current) => current.filter((node) => !doomedIds.has(node.id)));
       setActiveNodeId(null);
       void (async () => {
         await repo.deleteNode(id); // ON DELETE CASCADE menghapus turunannya
@@ -506,7 +591,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         say(t("toast.deleted"));
       })();
     },
-    [activeMapId, nodes, say, t],
+    [activeMapId, nodes, tagsByNode, persistTags, say, t],
   );
 
   /**
@@ -579,7 +664,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const mapId = activeMapId;
       if (!mapId) return;
       setTagsByNode((current) => ({ ...current, [id]: names }));
-      void repo.setNodeTags(id, names).then(() => persistTags(mapId));
+      void repo.setNodeTags(id, names).then(() => persistTags());
     },
     [activeMapId, persistTags],
   );
@@ -617,6 +702,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openHit = useCallback(
     (hit: SearchHit) => {
+      undoStack.current = [];
       setFilter("all");
       setFolderId(null);
       setActiveMapId(hit.mapId);
@@ -672,6 +758,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setNodeTags,
     pinNodes,
     arrange,
+    undo,
     search,
     openHit,
     dialog,
