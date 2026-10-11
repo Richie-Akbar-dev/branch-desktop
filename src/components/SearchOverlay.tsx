@@ -67,8 +67,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           {results.map((hit, position) => (
             <button
               key={`${hit.nodeId}-${position}`}
-              className="res"
-              style={position === index ? { background: "#fbf7f1" } : undefined}
+              className={position === index ? "res is-active" : "res"}
               onMouseEnter={() => setIndex(position)}
               onClick={() => open(position)}
             >

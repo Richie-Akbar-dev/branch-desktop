@@ -6,6 +6,7 @@ import { Toast } from "@/components/Toast";
 import { initDatabase } from "@/db/client";
 import { repo } from "@/data/repo";
 import { buildI18n, I18nContext, isLang, useI18n, type Lang } from "@/i18n";
+import { isTheme, ThemeContext, type Theme } from "@/theme";
 import { SettingsView } from "@/views/SettingsView";
 import { WorkspaceView } from "@/views/WorkspaceView";
 import { WorkspaceProvider, useWorkspace } from "@/state/workspace";
@@ -24,6 +25,7 @@ import { WorkspaceProvider, useWorkspace } from "@/state/workspace";
  */
 export default function App() {
   const [lang, setLang] = useState<Lang>("mix");
+  const [theme, setThemeState] = useState<Theme>("light");
   const [languageReady, setLanguageReady] = useState(false);
 
   useEffect(() => {
@@ -32,6 +34,8 @@ export default function App() {
         await initDatabase();
         const saved = await repo.getSetting("language");
         if (isLang(saved)) setLang(saved);
+        const savedTheme = await repo.getSetting("theme");
+        if (isTheme(savedTheme)) setThemeState(savedTheme);
       } catch {
         // Kalau database gagal dibuka, provider ruang kerja yang akan
         // menampilkan pesannya — di sini cukup lanjut dengan bahasa bawaan.
@@ -51,14 +55,33 @@ export default function App() {
     [lang],
   );
 
+  // Tema juga disimpan permanen, dengan cara yang sama seperti bahasa.
+  // Atribut data-theme dipasang di <html> supaya seluruh aplikasi ikut berubah.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const themeValue = useMemo(
+    () => ({
+      theme,
+      setTheme: (next: Theme) => {
+        setThemeState(next);
+        void repo.setSetting("theme", next);
+      },
+    }),
+    [theme],
+  );
+
   return (
-    <I18nContext.Provider value={i18n}>
-      {languageReady && (
-        <WorkspaceProvider>
-          <Shell />
-        </WorkspaceProvider>
-      )}
-    </I18nContext.Provider>
+    <ThemeContext.Provider value={themeValue}>
+      <I18nContext.Provider value={i18n}>
+        {languageReady && (
+          <WorkspaceProvider>
+            <Shell />
+          </WorkspaceProvider>
+        )}
+      </I18nContext.Provider>
+    </ThemeContext.Provider>
   );
 }
 

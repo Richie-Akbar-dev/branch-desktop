@@ -205,7 +205,7 @@ export function DetailPanel() {
             <span key={tag} className="tag">
               {tag}
               <button
-                style={{ border: 0, background: "none", padding: 0, color: "#a89f93" }}
+                className="tag-x"
                 title={t("detail.removeTag")}
                 onClick={() => ws.setNodeTags(node.id, tags.filter((item) => item !== tag))}
               >

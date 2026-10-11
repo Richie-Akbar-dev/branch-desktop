@@ -3,16 +3,18 @@ import { databasePath } from "@/db/client";
 import { repo } from "@/data/repo";
 import { useI18n, type Lang } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
+import { useTheme, type Theme } from "@/theme";
 
 /**
  * Pengaturan.
  *
- * Tiga hal saja: bahasa antarmuka, tempat datamu disimpan, dan keterangan
- * singkat tentang aplikasi ini.
+ * Empat hal saja: bahasa antarmuka, tampilan terang/gelap, tempat datamu
+ * disimpan, dan keterangan singkat tentang aplikasi ini.
  */
 export function SettingsView() {
   const ws = useWorkspace();
   const { t, lang, setLang } = useI18n();
+  const { theme, setTheme } = useTheme();
   const [path, setPath] = useState("");
 
   const maps = ws.maps.length;
@@ -29,6 +31,11 @@ export function SettingsView() {
     ["id", t("settings.langId")],
     ["mix", t("settings.langMix")],
     ["en", t("settings.langEn")],
+  ];
+
+  const themes: Array<[Theme, string]> = [
+    ["light", t("settings.themeLight")],
+    ["dark", t("settings.themeDark")],
   ];
 
   return (
@@ -60,6 +67,23 @@ export function SettingsView() {
             ))}
           </div>
           <p className="note">{t("settings.languageHelp")}</p>
+        </section>
+
+        <section className="card">
+          <h3>{t("settings.appearance")}</h3>
+          <div className="seg-wide">
+            {themes.map(([code, label]) => (
+              <button
+                key={code}
+                className={theme === code ? "on" : ""}
+                data-theme-option={code}
+                onClick={() => setTheme(code)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="note">{t("settings.appearanceHelp")}</p>
         </section>
 
         <section className="card">
