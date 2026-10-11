@@ -16,38 +16,62 @@ const ALLOWED_ATTRS: Record<string, string[]> = {
   A: ["href"],
 };
 
+/** Href hanya boleh http/https — menutup celah "javascript:". */
+function isSafeHref(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
+}
+
+/**
+ * Membersihkan satu daftar node secara rekursif.
+ *
+ * Tag yang tidak dikenal dibuang pembungkusnya, tetapi isinya TETAP diproses
+ * dengan aturan yang sama. Sebelumnya isi tag tak dikenal dipindahkan ke luar
+ * tanpa diperiksa, sehingga `<section><a href="javascript:...">` lolos.
+ */
+function cleanNodes(nodes: ChildNode[], out: Node[]): void {
+  for (const node of nodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out.push(node.cloneNode(false));
+      continue;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+    const element = node as Element;
+    if (!ALLOWED_TAGS.has(element.tagName)) {
+      // Pembungkus dibuang, isinya diperiksa seperti biasa.
+      cleanNodes([...element.childNodes], out);
+      continue;
+    }
+
+    const allowed = ALLOWED_ATTRS[element.tagName] ?? [];
+    const copy = element.ownerDocument.createElement(element.tagName.toLowerCase());
+    for (const attr of [...element.attributes]) {
+      if (!allowed.includes(attr.name)) continue;
+      if (attr.name === "href" && !isSafeHref(attr.value)) continue;
+      copy.setAttribute(attr.name, attr.value);
+    }
+    if (element.tagName === "A" && copy.hasAttribute("href")) {
+      copy.setAttribute("rel", "noopener noreferrer");
+    }
+
+    const inner: Node[] = [];
+    cleanNodes([...element.childNodes], inner);
+    copy.append(...inner);
+    out.push(copy);
+  }
+}
+
 export function sanitizeHtml(input: string): string {
   const doc = new DOMParser().parseFromString(`<div>${input}</div>`, "text/html");
   const root = doc.body.firstElementChild;
   if (!root) return "";
 
-  const walk = (element: Element) => {
-    for (const child of [...element.children]) {
-      if (!ALLOWED_TAGS.has(child.tagName)) {
-        // Tag tidak dikenal: isinya dipertahankan, pembungkusnya dibuang.
-        child.replaceWith(...child.childNodes);
-        continue;
-      }
+  const cleaned: Node[] = [];
+  cleanNodes([...root.childNodes], cleaned);
 
-      const allowed = ALLOWED_ATTRS[child.tagName] ?? [];
-      for (const attr of [...child.attributes]) {
-        const keep = allowed.includes(attr.name);
-        // Href hanya boleh http/https — menutup celah "javascript:".
-        const safeHref =
-          attr.name === "href" ? /^https?:\/\//i.test(attr.value.trim()) : true;
-        if (!keep || !safeHref) child.removeAttribute(attr.name);
-      }
-
-      if (child.tagName === "A") {
-        child.setAttribute("rel", "noopener noreferrer");
-      }
-
-      walk(child);
-    }
-  };
-
-  walk(root);
-  return root.innerHTML.trim();
+  const container = doc.createElement("div");
+  container.append(...cleaned);
+  return container.innerHTML.trim();
 }
 
 /** Versi teks biasa — dipakai untuk pratinjau di kartu dan hasil pencarian. */
