@@ -28,6 +28,11 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_maps_color",
         include_str!("../migrations/0003_maps_color.sql"),
     ),
+    (
+        // Waktu terakhir map dibuka, dipakai untuk mengurutkan dasbor.
+        "0004_maps_last_opened",
+        include_str!("../migrations/0004_maps_last_opened.sql"),
+    ),
 ];
 
 /// Koneksi tunggal yang hidup selama aplikasi berjalan.

@@ -51,6 +51,8 @@ export const maps = sqliteTable(
     folderId: text("folder_id"),
     /** Warna map di dasbor. null = pakai abu-abu bawaan. */
     color: text("color"),
+    /** Kapan map terakhir dibuka. Dipakai untuk mengurutkan dasbor. */
+    lastOpenedAt: integer("last_opened_at", { mode: "number" }).notNull().default(0),
     createdAt: integer("created_at", { mode: "number" }).notNull(),
     updatedAt: integer("updated_at", { mode: "number" }).notNull(),
   },

@@ -34,6 +34,8 @@ export type IdeaMap = {
   folderId: string | null;
   /** Dipakai untuk ikon map di dasbor. */
   color: string | null;
+  /** Kapan map terakhir dibuka. Dasbor mengurutkan dari yang paling baru dibuka. */
+  lastOpenedAt: number;
   createdAt: number;
   updatedAt: number;
 };
@@ -87,8 +89,6 @@ export type LibraryFilter = "all" | "favorites" | "archive";
 
 /** Ukuran ikon di dasbor, seperti di pengelola berkas. */
 export type IconSize = "large" | "medium" | "small";
-
-export type SortMode = "name" | "updated";
 
 export type MapFilter = {
   /** undefined = jangan disaring. */

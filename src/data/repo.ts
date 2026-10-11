@@ -153,11 +153,18 @@ export class LocalRepository {
       isSample: input.isSample ?? false,
       folderId: input.folderId ?? null,
       color: input.color ?? colorFor(total.length),
+      // Map baru dianggap baru dibuka, jadi langsung berada di urutan paling atas.
+      lastOpenedAt: timestamp,
       createdAt: input.createdAt ?? timestamp,
       updatedAt: input.updatedAt ?? timestamp,
     };
     await db.insert(maps).values(row);
     return toIdeaMap(row);
+  }
+
+  /** Mencatat bahwa map dibuka. Dipakai untuk urutan "paling baru dibuka". */
+  async markOpened(id: string): Promise<void> {
+    await db.update(maps).set({ lastOpenedAt: now() }).where(eq(maps.id, id));
   }
 
   async updateMap(
@@ -616,6 +623,7 @@ function toIdeaMap(row: {
   isSample: boolean;
   folderId: string | null;
   color: string | null;
+  lastOpenedAt: number;
   createdAt: number;
   updatedAt: number;
 }): IdeaMap {
