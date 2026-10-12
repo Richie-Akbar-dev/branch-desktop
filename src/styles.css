@@ -107,7 +107,7 @@
     background-image:radial-gradient(var(--dot) 1.1px,transparent 1.1px);
     background-size:22px 22px}
   /* Menyeret kartu/latar tidak boleh memblok teks (biru = seleksi bawaan browser). */
-  .canvas{-webkit-user-select:none;user-select:none}
+  .canvas,.canvas *{-webkit-user-select:none;user-select:none}
   .canvas input,.canvas textarea,.canvas [contenteditable="true"]{-webkit-user-select:text;user-select:text}
   .canvas.grabbing{cursor:grabbing}
   .world{position:absolute;top:0;left:0;transform-origin:0 0}

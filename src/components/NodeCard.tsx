@@ -1,3 +1,4 @@
+import { blockNativeSelection } from "@/lib/nativeSelection";
 import { memo } from "react";
 import { useI18n } from "@/i18n";
 import { toPlainText } from "@/lib/richText";
@@ -50,6 +51,7 @@ export const NodeCard = memo(function NodeCard({
         // Menggeser kartu dimulai di sini; tombol di dalamnya dikecualikan
         // supaya menekan tombol tidak ikut menggeser kartu.
         if (event.button !== 0 || (event.target as HTMLElement).closest("[data-act]")) return;
+        blockNativeSelection(event);
         onGrab(event, event.currentTarget);
         event.stopPropagation();
       }}

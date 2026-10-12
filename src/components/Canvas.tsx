@@ -1,3 +1,4 @@
+import { blockNativeSelection } from "@/lib/nativeSelection";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NodeCard } from "@/components/NodeCard";
 import { CARD_H, CARD_W, visibleNodes } from "@/data/layout";
@@ -160,6 +161,7 @@ export function Canvas() {
   const onCanvasMouseDown = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement;
     if (target.closest(".node") || target.closest(".canvas-foot") || target.closest(".minimap")) return;
+    blockNativeSelection(event);
     panRef.current = { x0: event.clientX, y0: event.clientY, px: view.x, py: view.y };
     setPanning(true);
   };
