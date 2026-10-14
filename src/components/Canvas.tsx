@@ -305,6 +305,29 @@ export function Canvas() {
         return;
       }
 
+      // Shift + A: cabang baru sebagai anak dari cabang yang dipilih.
+      // Shift + E: kotak baru sebagai saudara (induk yang sama) dari cabang yang dipilih.
+      if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === "a" || key === "e") {
+          const active = document.activeElement;
+          const typing =
+            active instanceof HTMLInputElement ||
+            active instanceof HTMLTextAreaElement ||
+            (active instanceof HTMLElement && active.isContentEditable);
+          if (!typing) {
+            event.preventDefault();
+            if (key === "a") {
+              ws.createNode(ws.activeNodeId);
+            } else if (ws.activeNodeId) {
+              const selected = ws.activeNodes.find((node) => node.id === ws.activeNodeId);
+              ws.createNode(selected?.parentId ?? null);
+            }
+          }
+          return;
+        }
+      }
+
       // Ctrl / Cmd + M: tambah cabang baru di bawah cabang yang dipilih
       if ((event.ctrlKey || event.metaKey) && event.key === "m") {
         event.preventDefault();

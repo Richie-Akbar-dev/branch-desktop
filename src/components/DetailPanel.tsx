@@ -230,11 +230,9 @@ export function DetailPanel() {
         <span className="muted">{t("settings.offline")}</span>
         <button
           className="danger"
-          onClick={() =>
-            ws.askConfirm(t("detail.delete"), tf("confirmDelete", { title: node.title }), () =>
-              ws.deleteNode(node.id),
-            )
-          }
+          // Tanpa dialog konfirmasi (keputusan: pilihan 1). Penghapusan bisa
+          // dibatalkan dengan Ctrl+Z di kanvas.
+          onClick={() => ws.deleteNode(node.id)}
         >
           {t("detail.delete")}
         </button>
