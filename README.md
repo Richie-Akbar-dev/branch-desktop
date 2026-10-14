@@ -10,8 +10,8 @@ pilihan bahasa. Data tersimpan di SQLite milikmu sendiri — tanpa akun, tanpa i
 Belum ada: ekspor (PDF/Markdown/gambar), sinkronisasi antar perangkat, dan share link.
 Ketiganya sudah punya tempat di arsitektur, tinggal dikerjakan.
 
-Bagian tampilannya diuji otomatis tanpa perlu Rust: 107 pemeriksaan pada alur nyata,
-dari membuka aplikasi sampai memindahkan map antar folder.
+Logika sanitasi HTML diuji otomatis dengan `npm test` (vitest, 9 pengujian).
+Belum ada pengujian otomatis untuk tampilan.
 
 ---
 
@@ -190,15 +190,13 @@ branch-desktop/
 ├─ push-to-github.sh             versi macOS/Linux/WSL
 ├─ CHANGELOG.md
 ├─ src/                          bagian tampilan (TypeScript + React)
-│  ├─ App.tsx                    kerangka UI: sidebar, outline, panel penjelasan
-│  ├─ components/BranchTree.tsx  outline yang bisa dibuka-tutup
-│  ├─ views/SettingsView.tsx     Pengaturan: bahasa, lokasi data, data contoh
+│  ├─ App.tsx                    kerangka UI: dasbor, ruang kerja, pengaturan
+│  ├─ components/Canvas.tsx      kanvas peta pikiran
+│  ├─ views/SettingsView.tsx     Pengaturan: bahasa, tampilan, lokasi data
 │  ├─ i18n/                      kamus tiga bahasa (id / mix / en)
 │  ├─ data/
 │  │  ├─ types.ts                tipe domain — yang dikenal UI
-│  │  ├─ repo.ts                 WorkspaceRepository, satu-satunya pintu ke data
-│  │  ├─ tree.ts                 pengubah daftar datar menjadi pohon
-│  │  └─ seed.ts                 data contoh saat pertama dibuka
+│  │  └─ repo.ts                 WorkspaceRepository, satu-satunya pintu ke data
 │  └─ db/
 │     ├─ schema.ts               definisi tabel versi Drizzle
 │     └─ client.ts               jembatan Drizzle → invoke() → Rust

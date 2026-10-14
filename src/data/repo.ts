@@ -10,7 +10,17 @@
  * `LocalRepository` lalu mengantre perubahan untuk dikirim. Kanvas, dasbor,
  * outline, pencarian, ekspor — tidak satu pun perlu diubah.
  */
-import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+
+/**
+ * Pencarian "mengandung teks" yang aman. Karakter `%`, `_` dan `\` yang diketik
+ * pengguna dicocokkan apa adanya, bukan sebagai wildcard. Klausa ESCAPE wajib
+ * ditulis, karena LIKE di SQLite tidak punya escape bawaan.
+ */
+function containsText(column: unknown, needle: string): SQL {
+  const escaped = needle.replace(/[\\%_]/g, (char) => "\\" + char);
+  return sql`${column} LIKE ${"%" + escaped + "%"} ESCAPE '\\'`;
+}
 import { db } from "@/db/client";
 import { folders, maps, nodeTags, nodes, settings, tags } from "@/db/schema";
 import type { Folder, IdeaMap, IdeaNode, MapFilter, SearchHit, Tag } from "./types";
@@ -78,10 +88,12 @@ export class LocalRepository {
   async deleteFolder(id: string): Promise<void> {
     const [folder] = await db.select().from(folders).where(eq(folders.id, id)).limit(1);
     if (!folder) return;
-    await db
-      .update(maps)
-      .set({ folderId: folder.parentId ?? null })
-      .where(eq(maps.folderId, id));
+    // Map DAN sub-folder dinaikkan ke induk folder yang dihapus. Tanpa langkah
+    // kedua, sub-folder menunjuk ke folder yang sudah tidak ada dan menghilang
+    // dari tampilan.
+    const parent = folder.parentId ?? null;
+    await db.update(maps).set({ folderId: parent }).where(eq(maps.folderId, id));
+    await db.update(folders).set({ parentId: parent }).where(eq(folders.parentId, id));
     await db.delete(folders).where(eq(folders.id, id));
   }
 
@@ -455,7 +467,6 @@ export class LocalRepository {
   async search(query: string, limit = 60): Promise<SearchHit[]> {
     const needle = query.trim();
     if (needle.length === 0) return [];
-    const pattern = `%${needle.replace(/[%_]/g, (char) => `\\${char}`)}%`;
 
     const rows = await db
       .select({
@@ -467,7 +478,7 @@ export class LocalRepository {
       })
       .from(nodes)
       .innerJoin(maps, eq(maps.id, nodes.mapId))
-      .where(or(like(nodes.title, pattern), like(nodes.body, pattern)))
+      .where(or(containsText(nodes.title, needle), containsText(nodes.body, needle)))
       .orderBy(desc(nodes.updatedAt))
       .limit(limit);
 
@@ -490,7 +501,7 @@ export class LocalRepository {
   private async searchByTag(needle: string, remaining: number): Promise<SearchHit[]> {
     if (remaining <= 0) return [];
 
-    const matched = await db.select().from(tags).where(like(tags.name, `%${needle}%`)).limit(20);
+    const matched = await db.select().from(tags).where(containsText(tags.name, needle)).limit(20);
     if (matched.length === 0) return [];
 
     const rows = await db
@@ -677,9 +688,12 @@ export function stripHtml(html: string): string {
   return html
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    // &amp; harus terakhir, supaya "&amp;lt;" tidak ikut terdekode jadi "<".
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }

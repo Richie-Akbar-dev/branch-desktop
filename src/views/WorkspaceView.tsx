@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas } from "@/components/Canvas";
 import { DetailPanel } from "@/components/DetailPanel";
 import { Outline } from "@/components/Outline";
@@ -34,11 +34,11 @@ export function WorkspaceView() {
           ←
         </button>
 
-        <input
-          className="ws-title"
-          value={map.title}
-          aria-label={t("map.titleLabel")}
-          onChange={(event) => ws.renameMap(map.id, event.target.value)}
+        <TitleInput
+          key={map.id}
+          title={map.title}
+          label={t("map.titleLabel")}
+          onSave={(value) => ws.renameMap(map.id, value)}
         />
 
         <span className="ws-meta">{tf("node.count", { n: ws.activeNodes.length })}</span>
@@ -70,5 +70,52 @@ export function WorkspaceView() {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * Judul peta dengan simpan tertunda. Teks disimpan setelah berhenti mengetik
+ * (500 ms) atau saat kolom kehilangan fokus, bukan setiap tombol ditekan.
+ */
+function TitleInput({
+  title,
+  label,
+  onSave,
+}: {
+  title: string;
+  label: string;
+  onSave: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(title);
+  const pending = useRef<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (pending.current !== null) {
+      onSaveRef.current(pending.current);
+      pending.current = null;
+    }
+  }, []);
+
+  // Jika komponen dilepas sebelum waktu tunggu habis, simpan dulu yang tertunda.
+  useEffect(() => flush, [flush]);
+
+  return (
+    <input
+      className="ws-title"
+      value={draft}
+      aria-label={label}
+      onChange={(event) => {
+        const value = event.target.value;
+        setDraft(value);
+        pending.current = value;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(flush, 500);
+      }}
+      onBlur={flush}
+    />
   );
 }

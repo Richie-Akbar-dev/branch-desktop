@@ -131,6 +131,20 @@ function Shell() {
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
       <DialogHost />
       <Toast />
+      <SaveStatus />
+    </div>
+  );
+}
+
+/** Indikator simpan di pojok kiri bawah, seperti status bar di Word atau Adobe. */
+function SaveStatus() {
+  const ws = useWorkspace();
+  const { t } = useI18n();
+  const label =
+    ws.saveState === "saving" ? t("save.saving") : ws.saveState === "error" ? t("save.error") : t("save.saved");
+  return (
+    <div className={`save-status ${ws.saveState}`} role="status" aria-live="polite">
+      {label}
     </div>
   );
 }

@@ -85,7 +85,7 @@ export type SearchHit = {
 export type NodeTree = IdeaNode & { children: NodeTree[] };
 
 /** Penyaring yang sedang aktif di dasbor. */
-export type LibraryFilter = "all" | "favorites" | "archive";
+export type LibraryFilter = "all" | "favorites";
 
 /** Ukuran ikon di dasbor, seperti di pengelola berkas. */
 export type IconSize = "large" | "medium" | "small";

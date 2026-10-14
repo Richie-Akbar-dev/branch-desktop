@@ -138,7 +138,7 @@
   .tools button.kids{width:auto;padding:0 5px;gap:2px;display:inline-flex;align-items:center}
   .tools button.kids i{font-style:normal;font-size:9.5px;opacity:.65}
 
-  .canvas-foot{position:absolute;left:14px;bottom:14px;display:flex;gap:6px;align-items:center;
+  .canvas-foot{position:absolute;left:14px;bottom:34px;display:flex;gap:6px;align-items:center;
     background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:5px 7px;
     backdrop-filter:blur(6px);box-shadow:var(--shadow)}
   .canvas-foot button{padding:4px 9px;font-size:13px}
@@ -357,7 +357,8 @@
     align-items:stretch;box-shadow:var(--shadow)}
   .new-card:hover{background:var(--card-hover)}
   .new-card .card-top{display:flex;justify-content:space-between;align-items:flex-start}
-  .new-card .nm{font-size:18px;font-weight:500;color:var(--card-title);line-height:1.2;-webkit-line-clamp:2}
+  .new-card .nm{font-size:18px;font-weight:500;color:var(--card-title);line-height:1.2;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
   .new-card .card-mid{flex:1;margin-top:12px}
   .new-card .summary{font-size:13px;color:var(--card-muted);line-height:1.4;display:-webkit-box;
     -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -395,3 +396,14 @@
 /* Kontrol kecil yang sebelumnya memakai gaya inline (warna dari variabel tema) */
 .tag .tag-x{border:0;background:none;padding:0;color:var(--muted)}
 .res.is-active{background:var(--surface)}
+
+/* Indikator simpan: strip tipis di pojok kiri bawah, seperti status bar Word/Adobe */
+.save-status{position:fixed;left:0;bottom:0;z-index:30;height:22px;display:flex;align-items:center;gap:7px;
+  padding:0 12px 0 10px;font-size:11.5px;color:var(--muted);background:var(--glass);
+  border:1px solid var(--line);border-left:0;border-bottom:0;border-top-right-radius:8px;pointer-events:none}
+.save-status::before{content:"";width:7px;height:7px;border-radius:99px;background:var(--accent)}
+.save-status.saving::before{animation:save-pulse 1s ease-in-out infinite}
+.save-status.error{color:var(--danger)}
+.save-status.error::before{background:var(--danger)}
+@keyframes save-pulse{50%{opacity:.25}}
+

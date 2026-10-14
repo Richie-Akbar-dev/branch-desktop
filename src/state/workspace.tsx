@@ -32,6 +32,9 @@ import type {
 
 export type Screen = "library" | "workspace" | "settings";
 
+/** Status penyimpanan untuk indikator di pojok kiri bawah. */
+export type SaveState = "saved" | "saving" | "error";
+
 export type DialogRequest =
   | { kind: "confirm"; title: string; message: string; yes: string; confirmLabel?: string; onYes: () => void }
   | { kind: "prompt"; title: string; value: string; onOk: (value: string) => void }
@@ -82,10 +85,10 @@ type WorkspaceValue = {
   /* ── Map ──────────────────────────────────────────────────────────── */
   createMap: (folderId?: string | null) => void;
   renameMap: (id: string, title: string) => void;
+  saveState: SaveState;
   deleteMap: (id: string) => void;
   duplicateMap: (id: string) => void;
   toggleFavorite: (id: string) => void;
-  toggleArchive: (id: string) => void;
   moveMapToFolder: (id: string, folderId: string | null) => void;
 
   /* ── Folder ───────────────────────────────────────────────────────── */
@@ -170,6 +173,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<LibraryFilter>("all");
+
+  // Pelacak simpan: menghitung penulisan yang belum selesai. Indikator "Menyimpan…"
+  // tampil selama masih ada yang berjalan, dan "Tersimpan" setelah semuanya selesai.
+  const pendingSaves = useRef(0);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const trackSave = useCallback((work: Promise<unknown>) => {
+    pendingSaves.current += 1;
+    setSaveState("saving");
+    work.then(
+      () => {
+        pendingSaves.current -= 1;
+        if (pendingSaves.current === 0) setSaveState("saved");
+      },
+      () => {
+        pendingSaves.current -= 1;
+        setSaveState("error");
+      },
+    );
+  }, []);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [libQuery, setLibQuery] = useState("");
   const [iconSize, setIconSize] = useState<IconSize>("medium");
@@ -339,10 +361,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setMaps((current) =>
         current.map((map) => (map.id === id ? { ...map, ...patch, updatedAt: Date.now() } : map)),
       );
-      void repo
-        .updateMap(id, patch)
-        .then(() => repo.listAllMaps())
-        .then(setMaps);
+      trackSave(
+        repo
+          .updateMap(id, patch)
+          .then(() => repo.listAllMaps())
+          .then(setMaps),
+      );
     },
     [],
   );
@@ -358,16 +382,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!map) return;
       patchMap(id, { isFavorite: !map.isFavorite });
       say(map.isFavorite ? t("toast.unfav") : t("toast.fav"));
-    },
-    [maps, patchMap, say, t],
-  );
-
-  const toggleArchive = useCallback(
-    (id: string) => {
-      const map = maps.find((item) => item.id === id);
-      if (!map) return;
-      patchMap(id, { isArchived: !map.isArchived });
-      say(map.isArchived ? t("toast.restored") : t("toast.archived"));
     },
     [maps, patchMap, say, t],
   );
@@ -503,7 +517,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setNodes((current) =>
         current.map((node) => (node.id === id ? { ...node, ...patch, updatedAt: Date.now() } : node)),
       );
-      void repo.updateNode(id, patch);
+      trackSave(repo.updateNode(id, patch));
     },
     [],
   );
@@ -556,16 +570,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!mapId) return;
     const before = nodesRef.current.filter((node) => node.mapId === mapId);
     undoStack.current.push(() => restorePositions(before));
-    setNodes((current) => {
-      const next = applyToNodes(current, mapId, true);
-      const inMap = next.filter((node) => node.mapId === mapId);
-      // `false`: hasil susun ulang bukan hasil tarikan, jadi jangan dikunci.
-      void repo.savePositions(
-        inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })),
-        false,
-      );
-      return next;
-    });
+    // Dihitung di luar updater, supaya penyimpanan tidak berjalan dua kali
+    // (React bisa menjalankan ulang updater state).
+    const next = applyToNodes(nodesRef.current, mapId, true);
+    setNodes(next);
+    const inMap = next.filter((node) => node.mapId === mapId);
+    // `false`: hasil susun ulang bukan hasil tarikan, jadi jangan dikunci.
+    void repo.savePositions(
+      inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })),
+      false,
+    );
     say(t("toast.arranged"));
   }, [activeMapId, say, restorePositions]);
 
@@ -752,10 +766,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     clearFreshMap: () => setFreshMapId(null),
     createMap,
     renameMap,
+    saveState,
     deleteMap,
     duplicateMap,
     toggleFavorite,
-    toggleArchive,
     moveMapToFolder,
     createFolder,
     renameFolder,

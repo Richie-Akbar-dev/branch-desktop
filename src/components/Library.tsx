@@ -20,10 +20,10 @@ function formatDate(ts: number, lang: Lang, today: string, yesterday: string): s
 /**
  * Dasbor — pengelompokan map ke dalam folder, seperti pengelola berkas.
  *
- * Catatan penting soal penyaringan: "Semua Map" mengikuti folder yang sedang
- * dibuka, sedangkan Favorit dan Arsip MENEMBUS semua folder. Kalau tidak,
- * menekan "Favorit" dari dalam sebuah folder akan tampak kosong padahal isinya
- * ada di folder lain.
+ * Catatan penting soal penyaringan: tab "Semua" menampilkan SEMUA map di
+ * aplikasi (dari folder mana pun). Tab sebuah folder hanya menampilkan isi
+ * folder itu. Favorit selalu menembus semua folder, supaya tidak tampak kosong
+ * padahal isinya ada di folder lain.
  */
 export function Library() {
   const ws = useWorkspace();
@@ -49,16 +49,12 @@ export function Library() {
   }, [ws.folders, ws.folderId, crossFolder, lang]);
 
   const maps = useMemo(() => {
+    // "Semua" (folderId null) dan Favorit: tidak dibatasi folder.
     const base = ws.maps.filter((map) =>
-      crossFolder ? true : (map.folderId ?? null) === (ws.folderId ?? null),
+      crossFolder || ws.folderId === null ? true : map.folderId === ws.folderId,
     );
 
-    const filtered = base.filter((map) => {
-      if (ws.filter === "archive") return map.isArchived;
-      if (map.isArchived) return false;
-      if (ws.filter === "favorites") return map.isFavorite;
-      return true;
-    });
+    const filtered = base.filter((map) => (ws.filter === "favorites" ? map.isFavorite : true));
 
     const query = ws.libQuery.trim().toLowerCase();
     const searched = query
@@ -414,10 +410,6 @@ function ItemMenu({
           ),
       ],
       null,
-      [
-        map.isArchived ? t("menu.restore") : t("menu.archive"),
-        () => ws.toggleArchive(map.id),
-      ],
       [
         t("menu.delete"),
         () =>

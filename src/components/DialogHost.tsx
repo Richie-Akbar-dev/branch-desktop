@@ -66,7 +66,7 @@ export function DialogHost() {
                 }}
                 autoFocus
               >
-                {t("dialog.delete")}
+                {dialog.confirmLabel ?? t("dialog.delete")}
               </button>
             </div>
           </>
