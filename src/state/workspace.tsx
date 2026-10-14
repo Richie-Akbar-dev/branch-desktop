@@ -105,6 +105,8 @@ type WorkspaceValue = {
   setNodeTags: (id: string, names: string[]) => void;
   pinNodes: (positions: Array<{ id: string; x: number; y: number }>) => void;
   arrange: () => void;
+  autoArrange: boolean;
+  setAutoArrange: (on: boolean) => void;
   /** Ctrl+Z khusus kanvas: membatalkan tindakan kanvas terakhir. */
   undo: () => Promise<void>;
 
@@ -192,6 +194,78 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       },
     );
   }, []);
+
+  /**
+   * Semua penulisan ke database lewat `store`, supaya indikator "Menyimpan…"
+   * mencakup SEMUA penyimpanan (bukan hanya judul dan cabang).
+   */
+  const store = useMemo(() => {
+    const writes = new Set([
+      "createMap", "updateMap", "deleteMap", "duplicateMap", "markOpened",
+      "createFolder", "updateFolder", "deleteFolder",
+      "createNode", "updateNode", "deleteNode", "restoreNodes", "savePositions", "moveNode",
+      "setNodeTags", "setSetting",
+    ]);
+    return new Proxy(repo, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof prop === "string" && writes.has(prop) && typeof value === "function") {
+          return (...args: unknown[]) => {
+            const result = (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+            trackSave(result);
+            return result;
+          };
+        }
+        return value;
+      },
+    }) as typeof repo;
+  }, [trackSave]);
+
+  // Susun otomatis: pengaturan tersimpan (satu kali pilih). Saat aktif, setiap
+  // perubahan posisi atau struktur di map aktif dirapikan ulang.
+  const [autoArrange, setAutoArrangeState] = useState(false);
+  useEffect(() => {
+    void repo
+      .getSetting("autoArrange")
+      .then((value) => setAutoArrangeState(value === "on"))
+      .catch(() => undefined);
+  }, []);
+
+  const setAutoArrange = useCallback(
+    (on: boolean) => {
+      setAutoArrangeState(on);
+      void store.setSetting("autoArrange", on ? "on" : "off");
+    },
+    [store],
+  );
+
+  // Perapihan otomatis: kalau susun otomatis aktif dan ada kartu di map aktif
+  // yang tidak sesuai susunan, posisinya dirapikan dan disimpan. Sudah rapi = tidak berbuat apa-apa.
+  useEffect(() => {
+    if (!autoArrange || !activeMapId) return;
+    const inMap = nodes.filter((node) => node.mapId === activeMapId);
+    if (inMap.length === 0) return;
+    const target = new Map(applyLayout(inMap, true).map((item) => [item.id, item]));
+    const drifted = inMap.some((node) => {
+      const place = target.get(node.id);
+      return !!place && (Math.abs(place.x - node.x) > 0.5 || Math.abs(place.y - node.y) > 0.5);
+    });
+    if (!drifted) return;
+    setNodes((current) =>
+      current.map((node) => {
+        const place = node.mapId === activeMapId ? target.get(node.id) : undefined;
+        return place ? { ...node, x: place.x, y: place.y, pinned: false } : node;
+      }),
+    );
+    void store.savePositions(
+      inMap.map((node) => {
+        const place = target.get(node.id);
+        return { id: node.id, x: place?.x ?? node.x, y: place?.y ?? node.y };
+      }),
+      false,
+    );
+  }, [autoArrange, nodes, activeMapId, store]);
+
   const [folderId, setFolderId] = useState<string | null>(null);
   const [libQuery, setLibQuery] = useState("");
   const [iconSize, setIconSize] = useState<IconSize>("medium");
@@ -274,7 +348,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const openMap = useCallback(
     (id: string) => {
       undoStack.current = [];
-      void repo.markOpened(id);
+      void store.markOpened(id);
       setMaps((current) =>
         current.map((map) => (map.id === id ? { ...map, lastOpenedAt: Date.now() } : map)),
       );
@@ -334,12 +408,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const createMap = useCallback(
     (into: string | null = null) => {
       void (async () => {
-        const map = await repo.createMap({
+        const map = await store.createMap({
           title: t("map.untitled"),
           folderId: into,
           color: colorFor(maps.length),
         });
-        await repo.createNode({
+        await store.createNode({
           mapId: map.id,
           parentId: null,
           title: t("node.centralIdea"),
@@ -361,12 +435,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setMaps((current) =>
         current.map((map) => (map.id === id ? { ...map, ...patch, updatedAt: Date.now() } : map)),
       );
-      trackSave(
-        repo
-          .updateMap(id, patch)
-          .then(() => repo.listAllMaps())
-          .then(setMaps),
-      );
+      void store
+        .updateMap(id, patch)
+        .then(() => repo.listAllMaps())
+        .then(setMaps);
     },
     [],
   );
@@ -406,7 +478,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setActiveMapId(null);
         setScreen("library");
       }
-      void repo.deleteMap(id);
+      void store.deleteMap(id);
       say(t("toast.mapDeleted"));
     },
     [activeMapId, say, t],
@@ -415,7 +487,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const duplicateMap = useCallback(
     (id: string) => {
       void (async () => {
-        const copy = await repo.duplicateMap(id, t("map.copySuffix"));
+        const copy = await store.duplicateMap(id, t("map.copySuffix"));
         if (!copy) return;
         const [fresh, allNodes] = await Promise.all([repo.listAllMaps(), repo.listAllNodes()]);
         setMaps(fresh);
@@ -433,7 +505,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const clean = value.trim();
         if (!clean) return;
         void (async () => {
-          await repo.createFolder({ name: clean, parentId, color: colorFor(folders.length) });
+          await store.createFolder({ name: clean, parentId, color: colorFor(folders.length) });
           setFolders(await repo.listFolders());
           say(t("toast.folderNew"));
         })();
@@ -447,7 +519,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setFolders((current) =>
         current.map((folder) => (folder.id === id ? { ...folder, name } : folder)),
       );
-      void repo.updateFolder(id, { name });
+      void store.updateFolder(id, { name });
       say(t("toast.renamed"));
     },
     [say],
@@ -456,7 +528,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const deleteFolder = useCallback(
     (id: string) => {
       void (async () => {
-        await repo.deleteFolder(id);
+        await store.deleteFolder(id);
         const [freshMaps, freshFolders] = await Promise.all([
           repo.listAllMaps(),
           repo.listFolders(),
@@ -485,7 +557,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const parent = parentId ? inMap.find((node) => node.id === parentId) : null;
       void (async () => {
-        const created = await repo.createNode({
+        const created = await store.createNode({
           mapId,
           parentId,
           title: parent ? t("node.newBranch") : t("node.centralIdea"),
@@ -493,12 +565,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
         const expandedParent = Boolean(parent && parent.isCollapsed);
         if (parent && expandedParent) {
-          await repo.updateNode(parent.id, { isCollapsed: false });
+          await store.updateNode(parent.id, { isCollapsed: false });
         }
 
         undoStack.current.push(async () => {
-          await repo.deleteNode(created.id);
-          if (parent && expandedParent) await repo.updateNode(parent.id, { isCollapsed: true });
+          await store.deleteNode(created.id);
+          if (parent && expandedParent) await store.updateNode(parent.id, { isCollapsed: true });
           setActiveNodeId((current) => (current === created.id ? null : current));
           setNodes(applyToNodes(await repo.listAllNodes(), mapId));
         });
@@ -517,7 +589,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setNodes((current) =>
         current.map((node) => (node.id === id ? { ...node, ...patch, updatedAt: Date.now() } : node)),
       );
-      trackSave(repo.updateNode(id, patch));
+      void store.updateNode(id, patch);
     },
     [],
   );
@@ -532,7 +604,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }),
     );
     for (const spot of before) {
-      await repo.savePositions([{ id: spot.id, x: spot.x, y: spot.y }], spot.pinned);
+      await store.savePositions([{ id: spot.id, x: spot.x, y: spot.y }], spot.pinned);
     }
   }, []);
 
@@ -549,7 +621,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return spot ? { ...node, x: spot.x, y: spot.y, pinned: true } : node;
         }),
       );
-      void repo.savePositions(positions);
+      void store.savePositions(positions);
     },
     [restorePositions],
   );
@@ -576,7 +648,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setNodes(next);
     const inMap = next.filter((node) => node.mapId === mapId);
     // `false`: hasil susun ulang bukan hasil tarikan, jadi jangan dikunci.
-    void repo.savePositions(
+    void store.savePositions(
       inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })),
       false,
     );
@@ -595,9 +667,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       );
       const savedTags = doomed.map((node) => ({ id: node.id, names: tagsByNode[node.id] ?? [] }));
       undoStack.current.push(async () => {
-        await repo.restoreNodes(doomed);
+        await store.restoreNodes(doomed);
         for (const saved of savedTags) {
-          if (saved.names.length > 0) await repo.setNodeTags(saved.id, saved.names);
+          if (saved.names.length > 0) await store.setNodeTags(saved.id, saved.names);
         }
         setNodes(applyToNodes(await repo.listAllNodes(), mapId));
         await persistTags();
@@ -606,7 +678,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setNodes((current) => current.filter((node) => !doomedIds.has(node.id)));
       setActiveNodeId(null);
       void (async () => {
-        await repo.deleteNode(id); // ON DELETE CASCADE menghapus turunannya
+        await store.deleteNode(id); // ON DELETE CASCADE menghapus turunannya
         setNodes(applyToNodes(await repo.listAllNodes(), mapId));
         say(t("toast.deleted"));
       })();
@@ -636,8 +708,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
 
       void (async () => {
-        await repo.moveNode(id, parentId);
-        if (parentId) await repo.updateNode(parentId, { isCollapsed: false });
+        await store.moveNode(id, parentId);
+        if (parentId) await store.updateNode(parentId, { isCollapsed: false });
         setNodes(applyToNodes(await repo.listAllNodes(), mapId));
       })();
       return true;
@@ -671,8 +743,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }),
       );
       void (async () => {
-        await repo.updateNode(subject.id, { sortOrder: b });
-        await repo.updateNode(other.id, { sortOrder: a });
+        await store.updateNode(subject.id, { sortOrder: b });
+        await store.updateNode(other.id, { sortOrder: a });
         setNodes(applyToNodes(await repo.listAllNodes(), mapId));
       })();
     },
@@ -684,7 +756,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const mapId = activeMapId;
       if (!mapId) return;
       setTagsByNode((current) => ({ ...current, [id]: names }));
-      void repo.setNodeTags(id, names).then(() => persistTags());
+      void store.setNodeTags(id, names).then(() => persistTags());
     },
     [activeMapId, persistTags],
   );
@@ -723,7 +795,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const openHit = useCallback(
     (hit: SearchHit) => {
       undoStack.current = [];
-      void repo.markOpened(hit.mapId);
+      void store.markOpened(hit.mapId);
       setMaps((current) =>
         current.map((map) => (map.id === hit.mapId ? { ...map, lastOpenedAt: Date.now() } : map)),
       );
@@ -782,6 +854,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setNodeTags,
     pinNodes,
     arrange,
+    autoArrange,
+    setAutoArrange,
     undo,
     search,
     openHit,

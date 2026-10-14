@@ -466,6 +466,14 @@ export function Canvas() {
         <button data-zoom="reset" onClick={fitToView}>
           {t("head.fit")}
         </button>
+        <button
+          className={ws.autoArrange ? "on" : ""}
+          title={t("canvas.autoHelp")}
+          onClick={() => ws.setAutoArrange(!ws.autoArrange)}
+        >
+          {ws.autoArrange ? t("canvas.autoOn") : t("canvas.autoOff")}
+        </button>
+        <button onClick={ws.arrange}>{t("canvas.arrange")}</button>
       </div>
 
       <div className="minimap">

@@ -7,8 +7,15 @@
  */
 import type { IdeaNode, NodeTree } from "./types";
 
-export const LAYOUT_ROW = 118;
-export const LAYOUT_COL = 300;
+/**
+ * Jarak susun dalam piksel. Perbandingan vertikal : horizontal = 2 : 1.
+ *   horizontal (antar kolom kedalaman) = 40 px  → langkah kolom = 212 + 40
+ *   vertikal   (antar baris)           = 80 px  → langkah baris = 110 + 80
+ */
+export const GAP_X = 40;
+export const GAP_Y = 80;
+export const LAYOUT_COL = 252; // CARD_W (212) + GAP_X
+export const LAYOUT_ROW = 190; // CARD_H (110) + GAP_Y
 export const CARD_W = 212;
 export const CARD_H = 110;
 

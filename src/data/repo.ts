@@ -88,12 +88,11 @@ export class LocalRepository {
   async deleteFolder(id: string): Promise<void> {
     const [folder] = await db.select().from(folders).where(eq(folders.id, id)).limit(1);
     if (!folder) return;
-    // Map DAN sub-folder dinaikkan ke induk folder yang dihapus. Tanpa langkah
-    // kedua, sub-folder menunjuk ke folder yang sudah tidak ada dan menghilang
-    // dari tampilan.
-    const parent = folder.parentId ?? null;
-    await db.update(maps).set({ folderId: parent }).where(eq(maps.folderId, id));
-    await db.update(folders).set({ parentId: parent }).where(eq(folders.parentId, id));
+    // Map dan sub-folder dipindah ke root ("Semua"). Sub-folder harus ikut
+    // dipindah; kalau tidak, ia menunjuk ke folder yang sudah tidak ada dan
+    // menghilang dari tampilan.
+    await db.update(maps).set({ folderId: null }).where(eq(maps.folderId, id));
+    await db.update(folders).set({ parentId: null }).where(eq(folders.parentId, id));
     await db.delete(folders).where(eq(folders.id, id));
   }
 

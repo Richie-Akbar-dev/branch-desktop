@@ -407,3 +407,5 @@
 .save-status.error::before{background:var(--danger)}
 @keyframes save-pulse{50%{opacity:.25}}
 
+/* Tombol susun otomatis saat aktif */
+.canvas-foot button.on{background:var(--accent-soft);color:var(--ink);border-color:var(--accent-line)}
