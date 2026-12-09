@@ -118,3 +118,39 @@ export function IconBackspace() {
     </svg>
   );
 }
+
+export function IconBold() {
+  return (
+    <svg {...stroke}>
+      <path d="M7 5h6.2a3.3 3.3 0 010 6.6H7zM7 11.6h7a3.4 3.4 0 010 6.8H7z" />
+    </svg>
+  );
+}
+
+export function IconItalic() {
+  return (
+    <svg {...stroke}>
+      <path d="M14 4h6M4 20h6M14.5 4l-5 16" />
+    </svg>
+  );
+}
+
+export function IconList() {
+  return (
+    <svg {...stroke}>
+      <path d="M9 7h11M9 12h11M9 17h11" />
+      <circle cx="4.5" cy="7" r="1" fill="currentColor" />
+      <circle cx="4.5" cy="12" r="1" fill="currentColor" />
+      <circle cx="4.5" cy="17" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconListOrdered() {
+  return (
+    <svg {...stroke}>
+      <path d="M10 7h10M10 12h10M10 17h10" />
+      <path d="M4 6l1.5-1V10M3.5 15.5a1.6 1.6 0 113 .9L4 19h3" />
+    </svg>
+  );
+}

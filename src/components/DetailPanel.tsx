@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconBackspace, IconLink } from "@/components/Icons";
+import {
+  IconBackspace,
+  IconBold,
+  IconItalic,
+  IconLink,
+  IconList,
+  IconListOrdered,
+} from "@/components/Icons";
 import { childrenOf } from "@/data/layout";
 import { PALETTE } from "@/data/repo";
 import { sanitizeHtml } from "@/lib/richText";
@@ -138,17 +145,23 @@ export function DetailPanel() {
     <div className="detail">
       <div className="field">
         <label>{t("detail.coreIdea")}</label>
-        <input value={title} onChange={(event) => onTitle(event.target.value)} />
+        <input
+          className="node-title"
+          value={title}
+          placeholder={t("node.untitled")}
+          aria-label={t("detail.coreIdea")}
+          onChange={(event) => onTitle(event.target.value)}
+        />
       </div>
 
       <div className="field">
         <label>{t("detail.explanation")}</label>
         <div className="rt-toolbar">
-          <button data-cmd="bold" title={t("rt.bold")} onClick={() => run("bold")}>
-            <b>B</b>
+          <button data-cmd="bold" title={t("rt.bold")} aria-label={t("rt.bold")} onClick={() => run("bold")}>
+            <IconBold />
           </button>
-          <button data-cmd="italic" title={t("rt.italic")} onClick={() => run("italic")}>
-            <i>I</i>
+          <button data-cmd="italic" title={t("rt.italic")} aria-label={t("rt.italic")} onClick={() => run("italic")}>
+            <IconItalic />
           </button>
           <span className="sp" />
           <button
@@ -156,14 +169,14 @@ export function DetailPanel() {
             title={t("rt.ul")}
             onClick={() => run("insertUnorderedList")}
           >
-            • —
+            <IconList />
           </button>
           <button
             data-cmd="insertOrderedList"
             title={t("rt.ol")}
             onClick={() => run("insertOrderedList")}
           >
-            1. —
+            <IconListOrdered />
           </button>
           <span className="sp" />
           <button data-cmd="link" title={t("rt.link")} onClick={addLink}>
@@ -214,6 +227,11 @@ export function DetailPanel() {
               </button>
             </span>
           ))}
+          <TagInput
+            key={node.id}
+            tags={tags}
+            onAdd={(next) => ws.setNodeTags(node.id, next)}
+          />
         </div>
       </div>
 
@@ -241,3 +259,37 @@ export function DetailPanel() {
     </div>
   );
 }
+
+/**
+ * Input "+ tag". Enter menambah tag; duplikat (tanpa memandang huruf besar-kecil)
+ * diabaikan. Spasi di ujung dipangkas, dan repo.setNodeTags juga memangkasnya.
+ */
+function TagInput({ tags, onAdd }: { tags: string[]; onAdd: (next: string[]) => void }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState("");
+
+  const add = () => {
+    const name = draft.trim();
+    setDraft("");
+    if (!name) return;
+    if (tags.some((tag) => tag.toLowerCase() === name.toLowerCase())) return;
+    onAdd([...tags, name]);
+  };
+
+  return (
+    <input
+      className="tag-input"
+      value={draft}
+      placeholder={t("detail.addTag")}
+      aria-label={t("detail.addTag")}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          add();
+        }
+      }}
+    />
+  );
+}
+
