@@ -6,36 +6,55 @@
    ═════════════════════════════════════════════════════════════════════════ */
 
 :root{
-    --bg:#f7f6f3; --panel:#ffffff; --surface:#fbfaf8; --surface-2:#f1ede7; --hover:#f3f0eb;
-    --ink:#1f1d1a; --ink-2:#4a463f; --ink-soft:#f1ede7; --muted:#6b655d;
-    --line:#e4dfd6; --line-strong:#cfc8bb;
-    --accent:#95511f; --accent-soft:#f6e9dc; --accent-line:#dcb99a; --link:#8a4f20;
-    --primary:#1f1d1a; --primary-hover:#3a3733; --on-primary:#ffffff; --on-ink:#ffffff;
-    --danger:#a3402f; --danger-bg:#fdf1ee; --danger-line:#e3b5a8;
-    --glass:rgba(255,255,255,.94); --scrim:rgba(31,29,26,.38); --canvas:#fbfaf8; --dot:#d9d3c7;
-    --seg-shadow:rgba(0,0,0,.08); --mark:#fbe9b7;
-    --ribbon-bg:#fdf6ee; --ribbon-line:#f0e2d2; --ribbon-ink:#7a5a36;
-    --shadow:0 1px 2px rgba(31,29,26,.06), 0 4px 14px rgba(31,29,26,.06);
-    --shadow-lg:0 8px 30px rgba(31,29,26,.16);
-    --card:#ffffff; --card-hover:#fbfaf8; --card-line:#e4dfd6; --card-title:#1f1d1a;
-    --card-ink:#2a2723; --card-muted:#5f5a52; --card-chip:#cfc8bb; --card-chip-hover:#f1ede7; --card-ic:#cfc8bb;
+    /* ── Font: Instrument Sans (lokal, lewat @fontsource-variable) ───────── */
+    font-family:"Instrument Sans Variable",system-ui,-apple-system,"Segoe UI",sans-serif;
+    /* ── Latar & ubin ─────────────────────────────────────────────────────── */
+    --bg:#ffffff; --panel:#ffffff; --surface:#f1f2f0; --surface-2:#e6e8e4; --hover:#e6e8e4;
+    --canvas:#f4f5f2; --glass:rgba(255,255,255,.94); --scrim:rgba(10,10,10,.32);
+    /* ── Garis ────────────────────────────────────────────────────────────── */
+    --line:#e3e4e0; --line-strong:#cfd2cc;
+    /* ── Teks ─────────────────────────────────────────────────────────────── */
+    --ink:#0a0a0a; --ink-2:#2b2d2b; --ink-soft:#e6e8e4;
+    --muted:#5c605c;          /* teks sekunder, 5,7:1 di atas ubin */
+    --faint:#8a8f8a;          /* HANYA ikon/dekor, bukan teks yang perlu dibaca */
+    /* ── Seleksi & aksen ──────────────────────────────────────────────────── */
+    --primary:#0a0a0a; --primary-hover:#262826; --on-primary:#ffffff; --on-ink:#ffffff;
+    --accent:#62e65b;         /* lime: lencana, titik tersimpan, penanda kecil saja */
+    --accent-soft:#e6f9e4; --accent-line:#62e65b; --link:#0a0a0a; --mark:#dff7b8;
+    /* ── Status ───────────────────────────────────────────────────────────── */
+    --danger:#b42318; --danger-bg:#fdecea; --danger-line:#f1b8b2;
+    /* ── Ribbon lama (dipakai beberapa komponen): disamakan dengan token baru ─ */
+    --ribbon-bg:#f1f2f0; --ribbon-line:#e3e4e0; --ribbon-ink:#2b2d2b;
+    /* ── Bayangan: nyaris tidak ada; hanya menu & dialog ──────────────────── */
+    --seg-shadow:rgba(10,10,10,.06);
+    --shadow:0 0 0 1px rgba(10,10,10,.04);
+    --shadow-lg:0 12px 40px rgba(10,10,10,.14);
+    /* ── Bentuk ───────────────────────────────────────────────────────────── */
+    --r-tile:24px; --r-card:16px; --r-small:12px; --r-pill:999px;
+    /* ── Kartu & titik kanvas ─────────────────────────────────────────────── */
+    --card:#ffffff; --card-hover:#ffffff; --card-line:#e3e4e0; --card-title:#0a0a0a;
+    --card-ink:#0a0a0a; --card-muted:#5c605c; --card-chip:#cfd2cc; --card-chip-hover:#f1f2f0; --card-ic:#cfd2cc;
+    --dot:#c3c7c0;
+    /* ── Judul & huruf ────────────────────────────────────────────────────── */
+    --fw-title:460; --fw-label:600; --ls-title:-0.025em;
     color-scheme:light;
   }
-  /* Mode gelap: hanya variabel ini yang berubah. Aturan lain memakai variabel. */
+  /* Mode gelap: hanya variabel ini yang berubah. */
   :root[data-theme="dark"]{
-    --bg:#14130f; --panel:#1e1d1a; --surface:#1a1915; --surface-2:#2a2824; --hover:#2a2824;
-    --ink:#f2eee8; --ink-2:#d6d0c6; --ink-soft:#2a2824; --muted:#aaa397;
-    --line:#3a3731; --line-strong:#514c44;
-    --accent:#e8a878; --accent-soft:#3a2b1f; --accent-line:#6b4b30; --link:#f0b888;
-    --primary:#f2eee8; --primary-hover:#ddd7cc; --on-primary:#1e1d1a; --on-ink:#1e1d1a;
-    --danger:#f08f7b; --danger-bg:#3a221d; --danger-line:#6b3a30;
-    --glass:rgba(30,29,26,.92); --scrim:rgba(0,0,0,.55); --canvas:#1a1915; --dot:#3a3731;
-    --seg-shadow:rgba(0,0,0,.35); --mark:#5c4a1c;
-    --ribbon-bg:#2a2218; --ribbon-line:#4a3a25; --ribbon-ink:#e8c9a0;
-    --shadow:0 1px 2px rgba(0,0,0,.45), 0 4px 14px rgba(0,0,0,.35);
-    --shadow-lg:0 8px 30px rgba(0,0,0,.6);
-    --card:#2a2824; --card-hover:#34312c; --card-line:#3d3a35; --card-title:#f5f1ea;
-    --card-ink:#e6e1d8; --card-muted:#b3ab9f; --card-chip:#5a554d; --card-chip-hover:#3a3732; --card-ic:#6a655c;
+    --bg:#0a0a0a; --panel:#0a0a0a; --surface:#1a1b1a; --surface-2:#252725; --hover:#252725;
+    --canvas:#131413; --glass:rgba(20,20,20,.94); --scrim:rgba(0,0,0,.6);
+    --line:#2a2c2a; --line-strong:#3d403d;
+    --ink:#f5f5f3; --ink-2:#dcdedb; --ink-soft:#252725; --muted:#a3a8a3; --faint:#6b706b;
+    --primary:#f5f5f3; --primary-hover:#dcdedb; --on-primary:#0a0a0a; --on-ink:#0a0a0a;
+    --accent:#62e65b; --accent-soft:#1d2e1c; --accent-line:#62e65b; --link:#f5f5f3; --mark:#3d4d1e;
+    --danger:#ff8a80; --danger-bg:#3a1c1a; --danger-line:#6b2e29;
+    --ribbon-bg:#1a1b1a; --ribbon-line:#2a2c2a; --ribbon-ink:#dcdedb;
+    --seg-shadow:rgba(0,0,0,.4);
+    --shadow:0 0 0 1px rgba(255,255,255,.04);
+    --shadow-lg:0 12px 40px rgba(0,0,0,.6);
+    --card:#1a1b1a; --card-hover:#202220; --card-line:#2a2c2a; --card-title:#f5f5f3;
+    --card-ink:#f5f5f3; --card-muted:#a3a8a3; --card-chip:#3d403d; --card-chip-hover:#252725; --card-ic:#3d403d;
+    --dot:#3d403d;
     color-scheme:dark;
   }
   *{box-sizing:border-box}

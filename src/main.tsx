@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "@fontsource-variable/instrument-sans";
 import "./styles.css";
 
 // Catatan: StrictMode sengaja dimatikan.
