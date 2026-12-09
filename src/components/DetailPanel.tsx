@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { IconBackspace, IconLink } from "@/components/Icons";
 import { childrenOf } from "@/data/layout";
 import { PALETTE } from "@/data/repo";
 import { sanitizeHtml } from "@/lib/richText";
@@ -166,10 +167,10 @@ export function DetailPanel() {
           </button>
           <span className="sp" />
           <button data-cmd="link" title={t("rt.link")} onClick={addLink}>
-            🔗
+            <IconLink />
           </button>
           <button data-cmd="removeFormat" title={t("rt.clear")} onClick={() => run("removeFormat")}>
-            ⌫
+            <IconBackspace />
           </button>
         </div>
         <div

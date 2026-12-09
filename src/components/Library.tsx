@@ -1,8 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { FileIcon } from "@/components/Icons";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  IconArrow,
+  IconGrid,
+  IconMore,
+  IconPlus,
+  IconSearch,
+  IconSliders,
+  IconStar,
+} from "@/components/Icons";
 import { useI18n, type Lang } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
-import type { IdeaMap } from "@/data/types";
+import type { IdeaMap, IdeaNode } from "@/data/types";
+
+/** Warna cadangan untuk map yang belum punya warna (kolom `color` bisa null). */
+const FALLBACK_COLOR = "#5c605c";
+/** Penanda seret untuk tab "Semua" (bukan id folder sungguhan). */
+const ALL_TARGET = "__all__";
 
 /** Tanggal ringkas untuk kartu: "Hari ini 09:30", "Kemarin 14:05", atau "3 Mei". */
 function formatDate(ts: number, lang: Lang, today: string, yesterday: string): string {
@@ -18,54 +31,55 @@ function formatDate(ts: number, lang: Lang, today: string, yesterday: string): s
 }
 
 /**
- * Dasbor — pengelompokan map ke dalam folder, seperti pengelola berkas.
+ * Dasbor: rail ikon di kiri, pencarian dan "+ Peta Baru" di atas, lalu tab folder,
+ * kartu "Lanjutkan", dan kisi kartu map.
  *
- * Catatan penting soal penyaringan: tab "Semua" menampilkan SEMUA map di
- * aplikasi (dari folder mana pun). Tab sebuah folder hanya menampilkan isi
- * folder itu. Favorit selalu menembus semua folder, supaya tidak tampak kosong
- * padahal isinya ada di folder lain.
+ * "Semua" menampilkan SEMUA map dari semua folder. Tab folder hanya isi folder itu.
+ * Favorit menembus semua folder. Urutan selalu dari yang paling baru dibuka.
  */
 export function Library() {
   const ws = useWorkspace();
   const { t, tf, lang } = useI18n();
 
   const crossFolder = ws.filter !== "all";
+  const isAllView = ws.folderId === null && !crossFolder;
 
   /* Bilah folder hanya menampilkan folder tingkat atas. Sub-folder dibuka dari induknya. */
   const topFolders = useMemo(() => ws.folders.filter((folder) => !folder.parentId), [ws.folders]);
 
-  /* Jumlah cabang per map, dihitung sekali untuk semua kartu. */
-  const branchCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const node of ws.nodes) counts.set(node.mapId, (counts.get(node.mapId) ?? 0) + 1);
-    return counts;
+  /* Cabang dikelompokkan per map sekali saja. Dipakai untuk jumlah dan thumbnail. */
+  const nodesByMap = useMemo(() => {
+    const groups = new Map<string, IdeaNode[]>();
+    for (const node of ws.nodes) {
+      const list = groups.get(node.mapId);
+      if (list) list.push(node);
+      else groups.set(node.mapId, [node]);
+    }
+    return groups;
   }, [ws.nodes]);
 
-  const folders = useMemo(() => {
-    if (crossFolder) return [];
-    return ws.folders
-      .filter((folder) => (folder.parentId ?? null) === (ws.folderId ?? null))
-      .sort((a, b) => a.name.localeCompare(b.name, lang === "en" ? "en" : "id"));
-  }, [ws.folders, ws.folderId, crossFolder, lang]);
-
   const maps = useMemo(() => {
-    // "Semua" (folderId null) dan Favorit: tidak dibatasi folder.
     const base = ws.maps.filter((map) =>
       crossFolder || ws.folderId === null ? true : map.folderId === ws.folderId,
     );
-
     const filtered = base.filter((map) => (ws.filter === "favorites" ? map.isFavorite : true));
-
     const query = ws.libQuery.trim().toLowerCase();
     const searched = query
-      ? filtered.filter((map) =>
-          `${map.title} ${map.summary}`.toLowerCase().includes(query),
-        )
+      ? filtered.filter((map) => `${map.title} ${map.summary}`.toLowerCase().includes(query))
       : filtered;
-
     // Selalu dari yang paling baru dibuka.
     return [...searched].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
   }, [ws.maps, ws.folderId, ws.filter, ws.libQuery, crossFolder]);
+
+  /* Kartu "Lanjutkan": map dengan updatedAt terbaru. Hanya di tampilan Semua tanpa pencarian. */
+  const featured = useMemo<IdeaMap | null>(() => {
+    if (!isAllView || ws.libQuery.trim()) return null;
+    let best: IdeaMap | null = null;
+    for (const map of ws.maps) if (!best || map.updatedAt > best.updatedAt) best = map;
+    return best;
+  }, [ws.maps, isAllView, ws.libQuery]);
+
+  const gridMaps = featured ? maps.filter((map) => map.id !== featured.id) : maps;
 
   const [menu, setMenu] = useState<{
     kind: "folder" | "map";
@@ -75,7 +89,7 @@ export function Library() {
   } | null>(null);
 
   /* Umpan balik saat map ditarik: kartu yang ditarik memudar, wadah di bawah
-     kursor diberi tanda. Tanpa ini, tarikan terasa seperti tidak terjadi apa-apa. */
+     kursor diberi tanda. */
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
@@ -93,9 +107,7 @@ export function Library() {
     };
   }, [menu]);
 
-  /* Ctrl+N membuat map baru. Komponen ini hanya tampil di dasbor, jadi tombol ini
-     tidak aktif di halaman lain. Map langsung dibuat dengan nama default, dan
-     kolom namanya diaktifkan di kartu tanpa berpindah ke kanvas. */
+  /* Ctrl+N membuat map baru. Hanya aktif di dasbor. */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
@@ -107,7 +119,13 @@ export function Library() {
     return () => window.removeEventListener("keydown", onKey);
   }, [ws]);
 
-  /** Melepas map ke sebuah wadah: folder, map lain, atau remah roti. */
+  function openFolderTab(id: string | null) {
+    ws.setFilter("all");
+    ws.setFolderId(id);
+    ws.setLibQuery("");
+  }
+
+  /** Melepas map ke sebuah wadah: folder, "Semua" (null), atau map lain. */
   function dropOn(target: string | null) {
     return (event: React.DragEvent) => {
       event.preventDefault();
@@ -130,93 +148,171 @@ export function Library() {
     };
   }
 
+  function leaveOn(target: string) {
+    return () => setDropTarget((current) => (current === target ? null : current));
+  }
+
+  const title = crossFolder
+    ? t("nav.favorites")
+    : ws.folderId
+      ? (ws.folders.find((folder) => folder.id === ws.folderId)?.name ?? t("folder.all"))
+      : t("folder.all");
+
+  const featuredCount = featured ? (nodesByMap.get(featured.id)?.length ?? 0) : 0;
+
   return (
     <div className="library">
-      {/* ── Bilah perkakas ─────────────────────────────────────────────── */}
-      <div className="lib-bar">
-        <div className="app-title-logo">Branch</div>
-
-        <input
-          className="lib-search"
-          placeholder={t("lib.searchPlaceholder")}
-          value={ws.libQuery}
-          onChange={(event) => ws.setLibQuery(event.target.value)}
-        />
-
-        <div className="lib-tools">
-          <button onClick={ws.goSettings} title={t("nav.settings")}>
-            ⚙
-          </button>
-        </div>
-      </div>
-
-      {/* ── Isi ────────────────────────────────────────────────────────── */}
-      <div className="lib-body">
-        <div className="folder-tabs">
-          <button className={ws.folderId === null ? "active" : ""} onClick={() => { ws.setFolderId(null); ws.setLibQuery(""); }}>
-            {t("folder.all")}
-          </button>
-          {topFolders.map((folder) => (
-            <button
-              key={folder.id}
-              className={ws.folderId === folder.id ? "active" : ""}
-              onClick={() => { ws.setFolderId(folder.id); ws.setLibQuery(""); }}
-            >
-              {folder.name}
-            </button>
-          ))}
-        </div>
-
-        {maps.length === 0 ? (
-          <p className="empty lib-empty">
-            {t("lib.empty")}
-          </p>
-        ) : (
-          <div className="grid new-grid">
-            {maps.map((map) => (
-              <MapCard
-                key={map.id}
-                map={map}
-                showFolder={crossFolder}
-                branchCount={branchCounts.get(map.id) ?? 0}
-                renaming={ws.freshMapId === map.id}
-                onRename={(title) => {
-                  ws.clearFreshMap();
-                  if (title !== null) ws.renameMap(map.id, title);
-                }}
-                dragging={draggingId === map.id}
-                drop={dropTarget === map.id}
-                onDragStart={() => setDraggingId(map.id)}
-                onDragEnd={() => {
-                  setDraggingId(null);
-                  setDropTarget(null);
-                }}
-                onDragOver={hoverOn(map.id)}
-                onDragLeave={() =>
-                  setDropTarget((current) => (current === map.id ? null : current))
-                }
-                onDrop={dropOn(map.folderId ?? null)}
-                onOpen={() => ws.openMap(map.id)}
-                onMenu={(x, y) => setMenu({ kind: "map", id: map.id, x, y })}
-                folderName={
-                  map.folderId
-                    ? (ws.folders.find((folder) => folder.id === map.folderId)?.name ?? null)
-                    : null
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* ── Baris status ───────────────────────────────────────────────── */}
-      <div className="lib-foot">
-        <span>{tf("lib.status", { f: folders.length, m: maps.length })}</span>
-        <span className="grow" />
-        <span>{t("lib.dragHint")}</span>
-        <button className="primary lib-new" onClick={() => ws.createMap(ws.folderId)}>
-          {t("nav.newMap")}
+      <nav className="rail" aria-label={t("nav.main")}>
+        <div className="rail-logo" aria-hidden="true">b</div>
+        <button
+          className={"rail-btn" + (ws.filter === "all" && ws.folderId === null ? " on" : "")}
+          title={t("folder.all")}
+          aria-label={t("folder.all")}
+          onClick={() => openFolderTab(null)}
+        >
+          <IconGrid />
         </button>
+        <button
+          className={"rail-btn" + (ws.filter === "favorites" ? " on" : "")}
+          title={t("nav.favorites")}
+          aria-label={t("nav.favorites")}
+          onClick={() => ws.setFilter("favorites")}
+        >
+          <IconStar />
+        </button>
+        <button
+          className="rail-btn rail-bottom"
+          title={t("nav.settings")}
+          aria-label={t("nav.settings")}
+          onClick={ws.goSettings}
+        >
+          <IconSliders />
+        </button>
+      </nav>
+
+      <div className="lib-main">
+        <header className="lib-bar">
+          <label className="pill lib-search">
+            <IconSearch />
+            <input
+              placeholder={t("lib.searchPlaceholder")}
+              aria-label={t("lib.searchPlaceholder")}
+              value={ws.libQuery}
+              onChange={(event) => ws.setLibQuery(event.target.value)}
+            />
+          </label>
+          <button className="pill primary" onClick={() => ws.createMap(ws.folderId)}>
+            <IconPlus />
+            <span>{t("nav.newMap")}</span>
+          </button>
+        </header>
+
+        <div className="lib-head">
+          <h1 className="lib-title">{title}</h1>
+          <p className="lib-status">{tf("lib.status", { f: ws.folders.length, m: ws.maps.length })}</p>
+        </div>
+
+        <div className="folder-tabs" role="tablist" aria-label={t("lib.folders")}>
+          <button
+            role="tab"
+            aria-selected={isAllView}
+            className={"pill tab" + (isAllView ? " active" : "") + (dropTarget === ALL_TARGET ? " drop" : "")}
+            onClick={() => openFolderTab(null)}
+            onDragOver={hoverOn(ALL_TARGET)}
+            onDragLeave={leaveOn(ALL_TARGET)}
+            onDrop={dropOn(null)}
+          >
+            {t("folder.all")}
+            <span className="count">{ws.maps.length}</span>
+          </button>
+          {topFolders.map((folder) => {
+            const active = !crossFolder && ws.folderId === folder.id;
+            return (
+              <button
+                key={folder.id}
+                role="tab"
+                aria-selected={active}
+                className={"pill tab" + (active ? " active" : "") + (dropTarget === folder.id ? " drop" : "")}
+                onClick={() => openFolderTab(folder.id)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setMenu({ kind: "folder", id: folder.id, x: event.clientX, y: event.clientY });
+                }}
+                onDragOver={hoverOn(folder.id)}
+                onDragLeave={leaveOn(folder.id)}
+                onDrop={dropOn(folder.id)}
+              >
+                <span className="dot" style={{ background: folder.color }} aria-hidden="true" />
+                {folder.name}
+                <span className="count">{ws.maps.filter((map) => map.folderId === folder.id).length}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {featured && (
+          <section
+            className="feature"
+            role="button"
+            tabIndex={0}
+            onClick={() => ws.openMap(featured.id)}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                ws.openMap(featured.id);
+              }
+            }}
+          >
+            <div className="feature-body">
+              <span className="feature-label">{t("lib.continue")}</span>
+              <h2 className="feature-title">{featured.title}</h2>
+              <p className="feature-meta">
+                {tf("lib.mapMeta", { n: featuredCount })} · {formatDate(featured.updatedAt, lang, t("lib.today"), t("lib.yesterday"))}
+              </p>
+            </div>
+            <span className="feature-go" aria-hidden="true">
+              <IconArrow />
+            </span>
+          </section>
+        )}
+
+        {gridMaps.length === 0 && !featured ? (
+          <p className="empty lib-empty">{t("lib.empty")}</p>
+        ) : (
+          gridMaps.length > 0 && (
+            <div className="grid">
+              {gridMaps.map((map) => (
+                <MapCard
+                  key={map.id}
+                  map={map}
+                  nodes={nodesByMap.get(map.id) ?? []}
+                  showFolder={crossFolder || isAllView}
+                  folderName={
+                    map.folderId ? (ws.folders.find((folder) => folder.id === map.folderId)?.name ?? null) : null
+                  }
+                  renaming={ws.freshMapId === map.id}
+                  onRename={(value) => {
+                    ws.clearFreshMap();
+                    if (value !== null) ws.renameMap(map.id, value);
+                  }}
+                  dragging={draggingId === map.id}
+                  drop={dropTarget === map.id}
+                  onDragStart={() => setDraggingId(map.id)}
+                  onDragEnd={() => {
+                    setDraggingId(null);
+                    setDropTarget(null);
+                  }}
+                  onDragOver={hoverOn(map.id)}
+                  onDragLeave={leaveOn(map.id)}
+                  onDrop={dropOn(map.folderId ?? null)}
+                  onOpen={() => ws.openMap(map.id)}
+                  onMenu={(x, y) => setMenu({ kind: "map", id: map.id, x, y })}
+                />
+              ))}
+            </div>
+          )
+        )}
       </div>
 
       {menu && <ItemMenu menu={menu} close={() => setMenu(null)} />}
@@ -260,11 +356,62 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (title: str
   );
 }
 
+/** Thumbnail: menggambar struktur cabang map itu sendiri (ide pusat, cabang tingkat 1, anaknya). */
+function Thumbnail({ nodes, color }: { nodes: IdeaNode[]; color: string }) {
+  const W = 160;
+  const H = 90;
+  const root = nodes.find((node) => !node.parentId);
+  if (!root) {
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <circle cx={W / 2} cy={H / 2} r={6} fill={color} />
+      </svg>
+    );
+  }
+  const kids = nodes.filter((node) => node.parentId === root.id).slice(0, 6);
+  const rootX = 26;
+  const kidX = 84;
+  const grandX = 130;
+  const kidY = (index: number) => (H * (index + 1)) / (kids.length + 1);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      {kids.map((kid, index) => {
+        const y = kidY(index);
+        const grands = nodes.filter((node) => node.parentId === kid.id).slice(0, 3);
+        return (
+          <g key={kid.id}>
+            <path
+              d={`M${rootX} ${H / 2} C${(rootX + kidX) / 2} ${H / 2}, ${(rootX + kidX) / 2} ${y}, ${kidX} ${y}`}
+              fill="none"
+              stroke={color}
+              strokeWidth={2}
+              strokeLinecap="round"
+              opacity={0.55}
+            />
+            {grands.map((grand, gi) => {
+              const gy = y + (gi - (grands.length - 1) / 2) * 12;
+              return (
+                <g key={grand.id}>
+                  <line x1={kidX} y1={y} x2={grandX} y2={gy} stroke={color} strokeWidth={1.5} opacity={0.4} />
+                  <circle cx={grandX} cy={gy} r={2.6} fill={grand.color ?? color} />
+                </g>
+              );
+            })}
+            <circle cx={kidX} cy={y} r={5} fill={kid.color ?? color} />
+          </g>
+        );
+      })}
+      <circle cx={rootX} cy={H / 2} r={7} fill={root.color ?? color} />
+    </svg>
+  );
+}
+
 function MapCard({
   map,
-  showFolder: _showFolder,
-  folderName: _folderName,
-  branchCount,
+  nodes,
+  showFolder,
+  folderName,
   dragging,
   drop,
   onDragStart,
@@ -278,9 +425,9 @@ function MapCard({
   onRename,
 }: {
   map: IdeaMap;
+  nodes: IdeaNode[];
   showFolder: boolean;
   folderName: string | null;
-  branchCount: number;
   dragging: boolean;
   drop: boolean;
   onDragStart: () => void;
@@ -294,11 +441,16 @@ function MapCard({
   onRename: (title: string | null) => void;
 }) {
   const { t, tf, lang } = useI18n();
+  const color = map.color ?? FALLBACK_COLOR;
+  const branchCount = nodes.length;
 
   return (
     <div
-      className={"item new-card" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
+      className={"item map-card" + (dragging ? " dragging" : "") + (drop ? " drop" : "")}
+      role="button"
+      tabIndex={0}
       title={map.title}
+      style={{ "--c": color } as CSSProperties}
       draggable={!renaming}
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", map.id);
@@ -313,36 +465,55 @@ function MapCard({
         onDrop(event);
       }}
       onClick={onOpen}
-      style={{ backgroundColor: map.color ? `${map.color}22` : undefined }}
+      onKeyDown={(event) => {
+        // Hanya bila fokus ada di kartu itu sendiri, supaya tombol ⋯ di dalamnya tidak ikut.
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu(event.clientX, event.clientY);
+      }}
     >
-      <div className="card-top">
+      <div className="thumb">
+        <Thumbnail nodes={nodes} color={color} />
+      </div>
+
+      <div className="card-body">
         {renaming ? (
           <RenameField initial={map.title} onDone={onRename} />
         ) : (
-          <span className="nm">{map.title}</span>
+          <h3 className="nm">{map.title}</h3>
         )}
-        <button
-          className="dots"
-          title="…"
-          onClick={(event) => {
-            event.stopPropagation();
-            onMenu(event.clientX, event.clientY);
-          }}
-        >
-          ⋯
-        </button>
+        <p className="summary">{map.summary || tf("lib.mapMeta", { n: branchCount })}</p>
+
+        <div className="card-bot">
+          <span className="pill sm">{tf("lib.mapMeta", { n: branchCount })}</span>
+          <span className="pill sm">{formatDate(map.updatedAt, lang, t("lib.today"), t("lib.yesterday"))}</span>
+          {map.isFavorite && (
+            <span className="pill sm star" aria-label={t("head.favorited")}>
+              <IconStar />
+            </span>
+          )}
+          {showFolder && folderName && <span className="pill sm">{folderName}</span>}
+        </div>
       </div>
-      <div className="card-mid">
-        <span className="summary">{map.summary || tf("lib.mapMeta", { n: branchCount })}</span>
-      </div>
-      <div className="card-bot">
-        <span className="date">
-          {formatDate(map.updatedAt, lang, t("date.today"), t("date.yesterday"))}
-        </span>
-        <span className="ic">
-          <FileIcon />
-        </span>
-      </div>
+
+      <button
+        className="dots"
+        title={t("menu.more")}
+        aria-label={t("menu.more")}
+        onClick={(event) => {
+          event.stopPropagation();
+          const rect = event.currentTarget.getBoundingClientRect();
+          onMenu(rect.left, rect.bottom);
+        }}
+      >
+        <IconMore />
+      </button>
     </div>
   );
 }
