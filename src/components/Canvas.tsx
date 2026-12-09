@@ -90,7 +90,7 @@ export function Canvas() {
       const x2 = b.x;
       const y2 = b.y + b.h / 2;
       const dx = Math.max(34, (x2 - x1) * 0.52);
-      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#5c605c"}" opacity="0.5"/>`;
+      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#5c605c"}" opacity="0.9"/>`;
     });
     svg.innerHTML = out;
   }, [ws.activeNodes]);
