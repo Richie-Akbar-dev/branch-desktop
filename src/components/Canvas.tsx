@@ -7,6 +7,8 @@ import { useI18n } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
 
 const MIN_ZOOM = 0.28;
+/** Batas bawah zoom awal (fit). Zoom manual tidak dibatasi di sini. */
+const FIT_MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.4;
 
 type Grab = {
@@ -121,7 +123,8 @@ export function Canvas() {
 
     const boxW = Math.max(1, maxX - minX);
     const boxH = Math.max(1, maxY - minY);
-    const scale = Math.max(0.3, Math.min((rect.width - 80) / boxW, (rect.height - 80) / boxH, 1.05));
+    // Batas bawah 0,55: di bawah itu teks kartu tidak terbaca. Zoom manual tetap sampai MIN_ZOOM.
+    const scale = Math.max(FIT_MIN_ZOOM, Math.min((rect.width - 80) / boxW, (rect.height - 80) / boxH, 1.05));
     setView({
       x: (rect.width - boxW * scale) / 2 - minX * scale,
       y: (rect.height - boxH * scale) / 2 - minY * scale,
