@@ -391,7 +391,6 @@
 
 /* Fokus keyboard selalu terlihat */
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.primary:focus-visible{outline-color:var(--ink)}
 
 @media (max-width:1000px){
   .rail{width:56px}
