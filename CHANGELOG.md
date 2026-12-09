@@ -4,6 +4,27 @@ Semua perubahan penting pada proyek ini dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 
+## [Belum dirilis]
+
+### Diubah
+- Tampilan dirombak: palet hitam, putih, dan lime; ubin radius besar; kontrol berbentuk pill.
+- Font Instrument Sans (antarmuka) dan Newsreader (panel penjelasan), keduanya dibundel lokal.
+- Dasbor: rail ikon, kartu "Lanjutkan", thumbnail struktur cabang di setiap kartu, tab folder pill.
+- Ruang kerja: header baru, kanvas bertitik, kartu cabang dengan batang warna, garis 2px.
+- Panel penjelasan: judul dan isi serif, toolbar ikon, tag bisa ditambah.
+- Overlay, dialog, menu, dan Pengaturan memakai gaya yang sama.
+- Ikon SVG menggantikan karakter ⚙, 🔗, ⌫, dan ⋯.
+
+### Ditambahkan
+- Tab "Semua" menampilkan semua map; tab folder dan "Semua" jadi target seret.
+- Kartu map bisa dibuka dengan keyboard (Enter/Spasi) dan menu lewat klik kanan.
+- Input tag di panel penjelasan; duplikat diabaikan.
+- Pintasan Shift+A (cabang anak) dan Shift+E (kotak saudara).
+- Dukungan "kurangi gerakan" dari sistem dan fokus keyboard yang selalu terlihat.
+
+### Dihapus
+- Gaya kartu gelap lama dan kelas ikon yang tidak terpakai.
+
 ## [0.1.0] — 2026-09-30
 
 Rilis pertama: kerangka yang bisa dijalankan. Tujuannya membuktikan rantai
