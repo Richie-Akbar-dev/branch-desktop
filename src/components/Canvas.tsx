@@ -90,7 +90,7 @@ export function Canvas() {
       const x2 = b.x;
       const y2 = b.y + b.h / 2;
       const dx = Math.max(34, (x2 - x1) * 0.52);
-      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#8a857e"}" opacity="0.5"/>`;
+      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#5c605c"}" opacity="0.5"/>`;
     });
     svg.innerHTML = out;
   }, [ws.activeNodes]);
@@ -397,7 +397,7 @@ export function Canvas() {
               width={Math.max(3, 212 * scale)}
               height={Math.max(2.5, 34 * scale)}
               rx="1.5"
-              fill={node.color ?? "#8a857e"}
+              fill={node.color ?? "#5c605c"}
               opacity={node.id === ws.activeNodeId ? 0.95 : 0.42}
             />
           );
@@ -409,7 +409,7 @@ export function Canvas() {
           height={Math.max(4, vy2 - vy1)}
           rx="2"
           fill="none"
-          stroke="#8a857e"
+          stroke="#5c605c"
           strokeWidth="1"
           strokeDasharray="3 2"
         />
@@ -417,17 +417,27 @@ export function Canvas() {
     );
   }, [nodes, view, size, ws.activeNodeId]);
 
+  /* Titik latar: jarak digandakan saat zoom di bawah 60% supaya tidak ramai. Radius tetap. */
+  const dotStep = view.z < 0.6 ? 44 * view.z : 22 * view.z;
+
+  /* Petunjuk kanvas hilang sendiri setelah beberapa detik. */
+  const [hintOn, setHintOn] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setHintOn(false), 6000);
+    return () => window.clearTimeout(id);
+  }, []);
+
   return (
     <div
       className={"canvas" + (panning ? " grabbing" : "")}
       ref={canvasRef}
       onMouseDown={onCanvasMouseDown}
       style={{
-        backgroundSize: `${22 * view.z}px ${22 * view.z}px`,
+        backgroundSize: `${dotStep}px ${dotStep}px`,
         backgroundPosition: `${view.x}px ${view.y}px`,
       }}
     >
-      <div className="hint">{t("canvas.hint")}</div>
+      {hintOn && <div className="hint">{t("canvas.hint")}</div>}
 
       <div
         className="world"

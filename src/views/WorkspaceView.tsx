@@ -22,6 +22,8 @@ export function WorkspaceView() {
   if (!map) return null;
 
 
+  const folderName = map.folderId ? (ws.folders.find((folder) => folder.id === map.folderId)?.name ?? null) : null;
+
   return (
     <>
       <header className="ws-head">
@@ -34,6 +36,7 @@ export function WorkspaceView() {
           ←
         </button>
 
+        {folderName && <span className="ws-crumb">{folderName} /</span>}
         <TitleInput
           key={map.id}
           title={map.title}

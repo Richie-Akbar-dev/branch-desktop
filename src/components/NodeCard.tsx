@@ -46,7 +46,7 @@ export const NodeCard = memo(function NodeCard({
         "node" + (selected ? " sel" : "") + (hidden ? " nobody" : "") + (node.isCollapsed ? " collapsed" : "")
       }
       data-node={node.id}
-      style={{ left: node.x, top: node.y }}
+      style={{ left: node.x, top: node.y, "--c": node.color ?? "#5c605c" } as React.CSSProperties}
       onMouseDown={(event) => {
         // Menggeser kartu dimulai di sini; tombol di dalamnya dikecualikan
         // supaya menekan tombol tidak ikut menggeser kartu.
@@ -92,7 +92,6 @@ export const NodeCard = memo(function NodeCard({
       </div>
 
       <div className="row1">
-        <span className="dot" style={{ background: node.color ?? "#8a857e" }} />
         <span className="t">{node.title || t("node.untitled")}</span>
       </div>
 
