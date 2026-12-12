@@ -7,6 +7,7 @@ dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 ## [Belum dirilis]
 
 ### Diubah
+- Tombol "Paskan" dipisah dari "Rapikan"; "Susun ulang" lama diganti menu "...".
 - Tampilan dirombak: palet hitam, putih, dan lime; ubin radius besar; kontrol berbentuk pill.
 - Font Instrument Sans (antarmuka) dan Newsreader (panel penjelasan), keduanya dibundel lokal.
 - Dasbor: rail ikon, kartu "Lanjutkan", thumbnail struktur cabang di setiap kartu, tab folder pill.
@@ -21,6 +22,9 @@ dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 - Input tag di panel penjelasan; duplikat diabaikan.
 - Pintasan Shift+A (cabang anak) dan Shift+E (kotak saudara).
 - Dukungan "kurangi gerakan" dari sistem dan fokus keyboard yang selalu terlihat.
+- Kaki kanvas: [- zoom +] [Paskan] [Rapikan] dan menu "..." berisi "Susun dari awal" (enam arah) dan sakelar Otomatis.
+- Rapikan (Shift+R) menata kartu tanpa mengubah kamera; dengan cabang terpilih, hanya subpohonnya yang ditata.
+- Mode Otomatis merapikan setelah perubahan struktur atau kartu dijatuhkan, bukan setiap gerakan tarik.
 - Tata letak kanvas: fungsi `tidyLayout` (merapikan dengan menghormati posisi kasar), `computeLayout` (susun dari awal, enam arah), dan `placeNewChild` (posisi cabang baru). Dilengkapi tes acak berbenih.
 
 ### Dihapus

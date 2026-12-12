@@ -18,7 +18,16 @@ import {
 } from "react";
 import { initDatabase } from "@/db/client";
 import { useI18n } from "@/i18n";
-import { applyLayout, descendantIds } from "@/data/layout";
+import {
+  applyLayout,
+  computeLayout,
+  descendantIds,
+  estimateCardSize,
+  placeNewChild,
+  scopeOf,
+  tidyLayout,
+  type Arrangement,
+} from "@/data/layout";
 import { colorFor, repo, stripHtml } from "@/data/repo";
 
 import type {
@@ -104,7 +113,12 @@ type WorkspaceValue = {
   reorderNode: (id: string, direction: -1 | 1) => void;
   setNodeTags: (id: string, names: string[]) => void;
   pinNodes: (positions: Array<{ id: string; x: number; y: number }>) => void;
-  arrange: () => void;
+  /** Rapikan: menata kartu tanpa menyentuh kamera. Memakai cabang terpilih sebagai jangkar bila ada. */
+  tidy: () => void;
+  /** Susun dari awal menurut satu arah. Arahnya tidak disimpan. */
+  arrangeFrom: (direction: Arrangement) => void;
+  /** Kanvas mendaftarkan cara mengukur kartu yang sebenarnya tampil di layar. */
+  registerMeasurer: (measure: (id: string) => { w: number; h: number } | undefined) => void;
   autoArrange: boolean;
   setAutoArrange: (on: boolean) => void;
   /** Ctrl+Z khusus kanvas: membatalkan tindakan kanvas terakhir. */
@@ -239,33 +253,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [store],
   );
 
-  // Perapihan otomatis: kalau susun otomatis aktif dan ada kartu di map aktif
-  // yang tidak sesuai susunan, posisinya dirapikan dan disimpan. Sudah rapi = tidak berbuat apa-apa.
-  useEffect(() => {
-    if (!autoArrange || !activeMapId) return;
-    const inMap = nodes.filter((node) => node.mapId === activeMapId);
-    if (inMap.length === 0) return;
-    const target = new Map(applyLayout(inMap, true).map((item) => [item.id, item]));
-    const drifted = inMap.some((node) => {
-      const place = target.get(node.id);
-      return !!place && (Math.abs(place.x - node.x) > 0.5 || Math.abs(place.y - node.y) > 0.5);
-    });
-    if (!drifted) return;
-    setNodes((current) =>
-      current.map((node) => {
-        const place = node.mapId === activeMapId ? target.get(node.id) : undefined;
-        return place ? { ...node, x: place.x, y: place.y, pinned: false } : node;
-      }),
-    );
-    void store.savePositions(
-      inMap.map((node) => {
-        const place = target.get(node.id);
-        return { id: node.id, x: place?.x ?? node.x, y: place?.y ?? node.y };
-      }),
-      false,
-    );
-  }, [autoArrange, nodes, activeMapId, store]);
-
   const [folderId, setFolderId] = useState<string | null>(null);
   const [libQuery, setLibQuery] = useState("");
   const [iconSize, setIconSize] = useState<IconSize>("medium");
@@ -345,6 +332,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const goSettings = useCallback(() => setScreen("settings"), []);
 
+  /**
+   * Map yang posisinya belum pernah ditata (kartu cabang masih di 0,0) diberi
+   * susunan awal sekali, lalu disimpan. Kartu yang sudah pernah tampil tidak
+   * disentuh — hasil merapikan tetap dipertahankan saat map dibuka lagi.
+   */
+  const seedIfNeeded = useCallback((mapId: string) => {
+    const inMap = nodesRef.current.filter((node) => node.mapId === mapId);
+    const unplaced = inMap.some((node) => node.parentId !== null && !node.pinned && node.x === 0 && node.y === 0);
+    if (!unplaced) return;
+    const placed = applyLayout(inMap, false);
+    if (placed.length === 0) return;
+    const byId = new Map(placed.map((item) => [item.id, item]));
+    setNodes((current) =>
+      current.map((node) => {
+        const spot = byId.get(node.id);
+        return spot ? { ...node, x: spot.x, y: spot.y, pinned: false } : node;
+      }),
+    );
+    void store.savePositions(placed.map(({ id, x, y }) => ({ id, x, y })), false);
+  }, [store]);
+
   const openMap = useCallback(
     (id: string) => {
       undoStack.current = [];
@@ -355,31 +363,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveMapId(id);
       setActiveNodeId(null);
       setScreen("workspace");
-      // Tata letak dihitung sekali di sini; kartu yang sudah ditarik tidak tersentuh.
-      setNodes((current) => applyToNodes(current, id));
+      seedIfNeeded(id);
     },
-    [],
+    [seedIfNeeded],
   );
-
-  /**
-   * Menghitung tata letak satu map dan mengembalikan daftar cabang yang baru.
-   *
-   * `force = false` (pemakaian biasa): cabang yang sudah ditarik pengguna
-   * DILEWATI, jadi posisinya tidak pernah dikembalikan oleh tata letak otomatis.
-   * `force = true` (tombol "Susun ulang"): semua dihitung ulang dan status
-   * terkunci dilepas — memang itu yang diminta pengguna.
-   */
-  function applyToNodes(all: IdeaNode[], mapId: string, force = false): IdeaNode[] {
-    const inMap = all.filter((node) => node.mapId === mapId);
-    const positions = applyLayout(inMap, force);
-    const byId = new Map(positions.map((item) => [item.id, item]));
-    return all.map((node) => {
-      const spot = byId.get(node.id);
-      return spot
-        ? { ...node, x: spot.x, y: spot.y, pinned: force ? false : node.pinned }
-        : node;
-    });
-  }
 
   const selectNode = useCallback((id: string) => setActiveNodeId(id), []);
 
@@ -557,11 +544,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const parent = parentId ? inMap.find((node) => node.id === parentId) : null;
       void (async () => {
+        // Posisi awal: di sisi saudara terakhir, tidak menumpuk (lihat placeNewChild).
+        const spot = placeNewChild(inMap, parentId);
         const created = await store.createNode({
           mapId,
           parentId,
           title: parent ? t("node.newBranch") : t("node.centralIdea"),
           color: parent?.color ?? colorFor(inMap.length),
+          x: spot.x,
+          y: spot.y,
         });
         const expandedParent = Boolean(parent && parent.isCollapsed);
         if (parent && expandedParent) {
@@ -572,11 +563,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           await store.deleteNode(created.id);
           if (parent && expandedParent) await store.updateNode(parent.id, { isCollapsed: true });
           setActiveNodeId((current) => (current === created.id ? null : current));
-          setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+          setNodes(await repo.listAllNodes());
         });
 
         const allNodes = await repo.listAllNodes();
-        setNodes(parent ? applyToNodes(allNodes, mapId) : allNodes);
+        setNodes(allNodes);
         setActiveNodeId(created.id);
         say(t("toast.branch"));
       })();
@@ -608,9 +599,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** Pemicu susun otomatis: naik setiap kali kartu dijatuhkan. */
+  const [dropTick, setDropTick] = useState(0);
+
   /** Menyimpan posisi kartu setelah ditarik. Satu kali tulis untuk semua kartu. */
   const pinNodes = useCallback(
     (positions: Array<{ id: string; x: number; y: number }>) => {
+      setDropTick((tick) => tick + 1);
       const ids = new Set(positions.map((item) => item.id));
       const before = nodesRef.current.filter((node) => ids.has(node.id));
       undoStack.current.push(() => restorePositions(before));
@@ -637,23 +632,113 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     say(t("toast.undone"));
   }, [say, t]);
 
-  const arrange = useCallback(() => {
-    const mapId = activeMapId;
-    if (!mapId) return;
-    const before = nodesRef.current.filter((node) => node.mapId === mapId);
-    undoStack.current.push(() => restorePositions(before));
-    // Dihitung di luar updater, supaya penyimpanan tidak berjalan dua kali
-    // (React bisa menjalankan ulang updater state).
-    const next = applyToNodes(nodesRef.current, mapId, true);
-    setNodes(next);
-    const inMap = next.filter((node) => node.mapId === mapId);
-    // `false`: hasil susun ulang bukan hasil tarikan, jadi jangan dikunci.
-    void store.savePositions(
-      inMap.map((node) => ({ id: node.id, x: node.x, y: node.y })),
-      false,
-    );
-    say(t("toast.arranged"));
-  }, [activeMapId, say, restorePositions]);
+  /* Pengukur kartu dari kanvas (ukuran yang benar-benar tampil). Tanpa kanvas, dipakai perkiraan. */
+  const measurerRef = useRef<((id: string) => { w: number; h: number } | undefined) | null>(null);
+  const registerMeasurer = useCallback((measure: (id: string) => { w: number; h: number } | undefined) => {
+    measurerRef.current = measure;
+  }, []);
+
+  /* Pembaca state terbaru untuk pintasan dan pemicu otomatis, supaya tidak basi. */
+  const activeMapIdRef = useRef<string | null>(null);
+  activeMapIdRef.current = activeMapId;
+  const activeNodeIdRef = useRef<string | null>(null);
+  activeNodeIdRef.current = activeNodeId;
+
+  /** Ukuran kartu: yang terukur di layar bila ada, kalau tidak perkiraan. */
+  const sizeOfNode = useCallback(
+    (node: IdeaNode) => measurerRef.current?.(node.id) ?? estimateCardSize(node),
+    [],
+  );
+
+  /**
+   * Menulis posisi kartu yang benar-benar berubah (lebih dari 0,5 px), sekali di akhir.
+   * Mengembalikan false bila tidak ada yang bergeser.
+   */
+  const commitPositions = useCallback(
+    (mapId: string, placed: Array<{ id: string; x: number; y: number }>, undoable: boolean) => {
+      const before = new Map(nodesRef.current.filter((node) => node.mapId === mapId).map((node) => [node.id, node]));
+      const changed = placed.filter((item) => {
+        const node = before.get(item.id);
+        return !!node && (Math.abs(node.x - item.x) > 0.5 || Math.abs(node.y - item.y) > 0.5);
+      });
+      if (changed.length === 0) return false;
+      if (undoable) {
+        const snapshot = changed.map((item) => before.get(item.id)!);
+        undoStack.current.push(() => restorePositions(snapshot));
+      }
+      const moved = new Map(changed.map((item) => [item.id, item]));
+      setNodes((current) =>
+        current.map((node) => {
+          const spot = moved.get(node.id);
+          return spot ? { ...node, x: spot.x, y: spot.y, pinned: false } : node;
+        }),
+      );
+      void store.savePositions(changed.map(({ id, x, y }) => ({ id, x, y })), false);
+      return true;
+    },
+    [restorePositions],
+  );
+
+  /** Rapikan. `silent` = dipanggil otomatis: tanpa toast dan tanpa Ctrl+Z. */
+  const tidyNow = useCallback(
+    (silent: boolean) => {
+      const mapId = activeMapIdRef.current;
+      if (!mapId) return;
+      const inMap = nodesRef.current.filter((node) => node.mapId === mapId);
+      const selected = activeNodeIdRef.current;
+      const anchorId = selected && inMap.some((node) => node.id === selected) ? selected : null;
+      const placed = tidyLayout(inMap, { sizeOf: sizeOfNode, anchorId });
+      const changed = commitPositions(mapId, placed, !silent);
+      if (!silent) say(t(changed ? "toast.tidied" : "toast.tidyNone"));
+    },
+    [commitPositions, say, sizeOfNode, t],
+  );
+
+  const tidy = useCallback(() => tidyNow(false), [tidyNow]);
+
+  const arrangeFrom = useCallback(
+    (direction: Arrangement) => {
+      const mapId = activeMapIdRef.current;
+      if (!mapId) return;
+      const inMap = nodesRef.current.filter((node) => node.mapId === mapId);
+      const selected = activeNodeIdRef.current;
+      const anchorId = selected && inMap.some((node) => node.id === selected) ? selected : null;
+      const run = () => {
+        const placed = computeLayout(inMap, { direction, anchorId, sizeOf: sizeOfNode });
+        commitPositions(mapId, placed, true);
+        say(t("toast.arranged"));
+      };
+      // Kartu yang pernah ditarik ikut berpindah; minta konfirmasi dulu.
+      const scope = scopeOf(inMap, anchorId);
+      if (scope.some((node) => node.pinned)) {
+        askConfirm(t("confirm.arrangeTitle"), t("confirm.arrangePinned"), run, t("canvas.fromScratch"));
+      } else {
+        run();
+      }
+    },
+    [askConfirm, commitPositions, say, sizeOfNode, t],
+  );
+
+  /* Susun otomatis: setelah perubahan struktur atau kartu dijatuhkan, dirapikan
+     dengan jeda 150 ms. Tidak jalan saat map baru dibuka (itu bukan perubahan). */
+  const autoMapRef = useRef<string | null>(null);
+  const structureKey = useMemo(
+    () =>
+      activeNodes
+        .map((node) => `${node.id}>${node.parentId ?? ""}${node.isCollapsed ? "c" : ""}`)
+        .sort()
+        .join("|"),
+    [activeNodes],
+  );
+  useEffect(() => {
+    if (autoMapRef.current !== activeMapId) {
+      autoMapRef.current = activeMapId;
+      return;
+    }
+    if (!autoArrange || !activeMapId) return;
+    const id = window.setTimeout(() => tidyNow(true), 150);
+    return () => window.clearTimeout(id);
+  }, [autoArrange, activeMapId, structureKey, dropTick, tidyNow]);
 
   const deleteNode = useCallback(
     (id: string) => {
@@ -671,7 +756,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         for (const saved of savedTags) {
           if (saved.names.length > 0) await store.setNodeTags(saved.id, saved.names);
         }
-        setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        setNodes(await repo.listAllNodes());
         await persistTags();
       });
 
@@ -679,7 +764,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveNodeId(null);
       void (async () => {
         await store.deleteNode(id); // ON DELETE CASCADE menghapus turunannya
-        setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        setNodes(await repo.listAllNodes());
         say(t("toast.deleted"));
       })();
     },
@@ -707,10 +792,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
+      // Subpohon digeser utuh (hubungan antar-kartunya tidak berubah), dengan
+      // cabang yang dipindah diletakkan di sisi induk barunya.
+      const subtree = new Set([id, ...descendantIds(inMap, id)]);
+      let moves: Array<{ id: string; x: number; y: number }> = [];
+      if (parentId) {
+        const others = inMap.filter((node) => !subtree.has(node.id));
+        const spot = placeNewChild(others, parentId);
+        const dx = spot.x - subject.x;
+        const dy = spot.y - subject.y;
+        moves = inMap
+          .filter((node) => subtree.has(node.id))
+          .map((node) => ({ id: node.id, x: node.x + dx, y: node.y + dy }));
+      }
       void (async () => {
         await store.moveNode(id, parentId);
         if (parentId) await store.updateNode(parentId, { isCollapsed: false });
-        setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        if (moves.length > 0) await store.savePositions(moves, false);
+        setNodes(await repo.listAllNodes());
       })();
       return true;
     },
@@ -745,7 +844,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       void (async () => {
         await store.updateNode(subject.id, { sortOrder: b });
         await store.updateNode(other.id, { sortOrder: a });
-        setNodes(applyToNodes(await repo.listAllNodes(), mapId));
+        setNodes(await repo.listAllNodes());
       })();
     },
     [activeMapId, nodes],
@@ -803,10 +902,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setFolderId(null);
       setActiveMapId(hit.mapId);
       setActiveNodeId(hit.nodeId);
-      setNodes((current) => applyToNodes(current, hit.mapId));
+      seedIfNeeded(hit.mapId);
       setScreen("workspace");
     },
-    [],
+    [seedIfNeeded],
   );
 
   const value: WorkspaceValue = {
@@ -853,7 +952,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     reorderNode,
     setNodeTags,
     pinNodes,
-    arrange,
+    tidy,
+    arrangeFrom,
+    registerMeasurer,
     autoArrange,
     setAutoArrange,
     undo,

@@ -1,5 +1,6 @@
 import { blockNativeSelection } from "@/lib/nativeSelection";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LayoutMenu } from "@/components/LayoutMenu";
 import { NodeCard } from "@/components/NodeCard";
 import { CARD_H, CARD_W, visibleNodes } from "@/data/layout";
 import type { IdeaNode } from "@/data/types";
@@ -308,6 +309,20 @@ export function Canvas() {
         return;
       }
 
+      // Shift + R: rapikan kartu (tanpa mengubah kamera). Abaikan saat sedang menulis.
+      if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "r") {
+        const active = document.activeElement;
+        const typing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!typing) {
+          event.preventDefault();
+          ws.tidy();
+        }
+        return;
+      }
+
       // Shift + A: cabang baru sebagai anak dari cabang yang dipilih.
       // Shift + E: kotak baru sebagai saudara (induk yang sama) dari cabang yang dipilih.
       if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -356,6 +371,15 @@ export function Canvas() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [zoomBy, fitToView, ws]);
+
+  /* Pengukur kartu: ukuran yang benar-benar tampil dipakai saat merapikan. */
+  const { registerMeasurer } = ws;
+  useEffect(() => {
+    registerMeasurer((id) => {
+      const element = canvasRef.current?.querySelector<HTMLElement>(`[data-node="${id}"]`);
+      return element ? { w: element.offsetWidth, h: element.offsetHeight } : undefined;
+    });
+  }, [registerMeasurer]);
 
   /* ── Peta kecil di pojok ──────────────────────────────────────────────── */
   const minimap = useMemo(() => {
@@ -480,13 +504,14 @@ export function Canvas() {
           {t("head.fit")}
         </button>
         <button
-          className={ws.autoArrange ? "on" : ""}
-          title={t("canvas.autoHelp")}
-          onClick={() => ws.setAutoArrange(!ws.autoArrange)}
+          data-act="tidy"
+          title={t("canvas.tidyHelp")}
+          aria-keyshortcuts="Shift+R"
+          onClick={ws.tidy}
         >
-          {ws.autoArrange ? t("canvas.autoOn") : t("canvas.autoOff")}
+          {t("canvas.tidy")}
         </button>
-        <button onClick={ws.arrange}>{t("canvas.arrange")}</button>
+        <LayoutMenu />
       </div>
 
       <div className="minimap">
