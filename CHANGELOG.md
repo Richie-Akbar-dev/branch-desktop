@@ -21,6 +21,7 @@ dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 - Input tag di panel penjelasan; duplikat diabaikan.
 - Pintasan Shift+A (cabang anak) dan Shift+E (kotak saudara).
 - Dukungan "kurangi gerakan" dari sistem dan fokus keyboard yang selalu terlihat.
+- Tata letak kanvas: fungsi `tidyLayout` (merapikan dengan menghormati posisi kasar), `computeLayout` (susun dari awal, enam arah), dan `placeNewChild` (posisi cabang baru). Dilengkapi tes acak berbenih.
 
 ### Dihapus
 - Gaya kartu gelap lama dan kelas ikon yang tidak terpakai.
