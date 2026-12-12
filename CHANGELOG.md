@@ -24,6 +24,7 @@ dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 - Dukungan "kurangi gerakan" dari sistem dan fokus keyboard yang selalu terlihat.
 - Kaki kanvas: [- zoom +] [Paskan] [Rapikan] dan menu "..." berisi "Susun dari awal" (enam arah) dan sakelar Otomatis.
 - Rapikan (Shift+R) menata kartu tanpa mengubah kamera; dengan cabang terpilih, hanya subpohonnya yang ditata.
+- Garis cabang menempel di sisi kartu sesuai arahnya (kiri, kanan, atas, bawah) dan memakai kurva yang sesuai.
 - Mode Otomatis merapikan setelah perubahan struktur atau kartu dijatuhkan, bukan setiap gerakan tarik.
 - Tata letak kanvas: fungsi `tidyLayout` (merapikan dengan menghormati posisi kasar), `computeLayout` (susun dari awal, enam arah), dan `placeNewChild` (posisi cabang baru). Dilengkapi tes acak berbenih.
 

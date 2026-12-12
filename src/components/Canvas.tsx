@@ -2,7 +2,7 @@ import { blockNativeSelection } from "@/lib/nativeSelection";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LayoutMenu } from "@/components/LayoutMenu";
 import { NodeCard } from "@/components/NodeCard";
-import { CARD_H, CARD_W, visibleNodes } from "@/data/layout";
+import { CARD_H, CARD_W, directionsOf, visibleNodes } from "@/data/layout";
 import type { IdeaNode } from "@/data/types";
 import { useI18n } from "@/i18n";
 import { useWorkspace } from "@/state/workspace";
@@ -82,18 +82,41 @@ export function Canvas() {
       });
     });
 
+    // Arah tiap cabang memakai fungsi yang sama dengan Rapikan, supaya garis
+    // selalu menempel di sisi kartu yang menghadap induknya.
+    const boxOf = (node: IdeaNode) => {
+      const spot = spots.get(node.id);
+      return spot ?? { x: node.x, y: node.y, w: CARD_W, h: CARD_H };
+    };
+    const dirs = directionsOf(ws.activeNodes, boxOf);
+
     let out = "";
     ws.activeNodes.forEach((node) => {
       if (!node.parentId) return;
       const a = spots.get(node.parentId);
       const b = spots.get(node.id);
       if (!a || !b) return;
-      const x1 = a.x + a.w;
-      const y1 = a.y + a.h / 2;
-      const x2 = b.x;
-      const y2 = b.y + b.h / 2;
-      const dx = Math.max(34, (x2 - x1) * 0.52);
-      out += `<path d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}" stroke="${node.color ?? "#5c605c"}" opacity="0.9"/>`;
+      const color = node.color ?? "#5c605c";
+      const dir = dirs.get(node.id) ?? "right";
+      if (dir === "right" || dir === "left") {
+        // Sisi horizontal: kurva horizontal dari tengah tepi kartu.
+        const x1 = dir === "right" ? a.x + a.w : a.x;
+        const y1 = a.y + a.h / 2;
+        const x2 = dir === "right" ? b.x : b.x + b.w;
+        const y2 = b.y + b.h / 2;
+        const dx = Math.max(34, Math.abs(x2 - x1) * 0.52);
+        const sign = dir === "right" ? 1 : -1;
+        out += `<path d="M${x1} ${y1} C${x1 + sign * dx} ${y1},${x2 - sign * dx} ${y2},${x2} ${y2}" stroke="${color}" opacity="0.9"/>`;
+      } else {
+        // Sisi vertikal: kurva vertikal dari tengah tepi atas/bawah kartu.
+        const x1 = a.x + a.w / 2;
+        const y1 = dir === "down" ? a.y + a.h : a.y;
+        const x2 = b.x + b.w / 2;
+        const y2 = dir === "down" ? b.y : b.y + b.h;
+        const dy = Math.max(34, Math.abs(y2 - y1) * 0.52);
+        const sign = dir === "down" ? 1 : -1;
+        out += `<path d="M${x1} ${y1} C${x1} ${y1 + sign * dy},${x2} ${y2 - sign * dy},${x2} ${y2}" stroke="${color}" opacity="0.9"/>`;
+      }
     });
     svg.innerHTML = out;
   }, [ws.activeNodes]);
