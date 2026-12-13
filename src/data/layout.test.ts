@@ -405,6 +405,25 @@ describe("sektor setelah susun dari awal lalu dirapikan", () => {
   });
 });
 
+describe("susun dari awal lalu rapikan: tidak ada yang bergeser", () => {
+  const ARRANGEMENTS: Arrangement[] = ["right", "left", "down", "up", "twoH", "twoV"];
+  it("tidyLayout(hasil computeLayout) tidak menggeser apa pun, untuk keenam arah", () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      for (const direction of ARRANGEMENTS) {
+        const nodes = randomTree(seed, 5 + (seed % 26));
+        // Ukuran "terukur" yang bervariasi (seperti kartu di layar), dipakai di kedua pemanggilan.
+        const sizeOf = (node: IdeaNode) => ({ w: CARD_W, h: CARD_H + ((node.id.length * 7 + seed) % 5) * 17 });
+        const laid = applyPlaced(nodes, computeLayout(nodes, { direction, sizeOf }));
+        const again = tidyLayout(laid, { sizeOf });
+        for (const spot of again) {
+          const at = laid.find((item) => item.id === spot.id)!;
+          expect({ id: spot.id, x: at.x, y: at.y }, `seed ${seed} ${direction}`).toEqual(spot);
+        }
+      }
+    }
+  });
+});
+
 describe("computeLayout", () => {
   const tree = () => [
     node({ id: "r", x: 500, y: 500 }),
