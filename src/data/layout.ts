@@ -200,32 +200,66 @@ export function estimateCardSize(node: IdeaNode): Size {
 }
 
 /**
- * Arah anak terhadap induknya, dari TEPI kartu yang paling dekat.
+ * SATU-SATUNYA pengenal sektor. Dipakai `directionsOf` (dan lewat itu Rapikan
+ * dan garis kanvas), supaya tidak ada dua aturan yang bisa berbeda.
  *
- * Kenapa tepi, bukan pusat? Kelompok besar (lima anak atau lebih) membentang
- * jauh ke atas-bawah. Dengan membandingkan pusat, anak paling atas dan bawah
- * akan dianggap "atas"/"bawah" padahal jelas berada di kanan. Dengan tepi,
- * sektor yang sudah ditata tetap sama setelah dirapikan.
+ * Vektor pusat induk ke pusat anak dinormalisasi oleh ukuran rata-rata kedua
+ * kartu, lalu sumbu yang lebih besar menang; tandanya menentukan sisi:
+ *   nx = |dx| / ((lebar induk + lebar anak) / 2)
+ *   ny = |dy| / ((tinggi induk + tinggi anak) / 2)
+ * Contoh: dx = 330, dy = -120, kartu 212×94 → nx 1,56 > ny 1,28 → kanan.
  *
- * Aturan: jarak horizontal dan vertikal ke tepi induk diukur (hanya yang positif,
- * yaitu anak benar-benar di luar induk). Yang paling dekat menang. Kalau kedua
- * jarak hampir sama, atau anak tumpang-tindih dengan induk di kedua sumbu,
- * pakai `fallback` (arah induk itu sendiri).
+ * Histeresis: bila nx dan ny hampir sama (selisih ≤ TIE_RATIO terhadap yang
+ * besar), arahnya diambil dari `fallback` = arah induk itu sendiri.
+ *
+ * Penstabil keselarasan: anak satu kelompok (satu sisi) berbagi tepi yang sama
+ * — kanan/kiri berbagi tepi kiri/kanan, bawah/atas berbagi tepi atas/bawah.
+ * Kelompok yang melebar (lima anak atau lebih) bisa membuat vektor pusat anak
+ * terlihat "bawah" padahal jelas kanan. Karena itu, bila kartu hanya selaras di
+ * satu sumbu terhadap saudaranya di sisi yang sama, sumbu itulah yang menang.
+ * `siblings` = kotak saudara (tidak termasuk anak itu sendiri).
  */
-export function sectorOf(parent: Box, child: Box, fallback: Dir): Dir {
-  const right = child.x - (parent.x + parent.w);
-  const left = parent.x - (child.x + child.w);
-  const below = child.y - (parent.y + parent.h);
-  const above = parent.y - (child.y + child.h);
+export function sectorOf(parent: Box, child: Box, fallback: Dir, siblings: Box[] = []): Dir {
+  const pcx = parent.x + parent.w / 2;
+  const pcy = parent.y + parent.h / 2;
+  const ccx = child.x + child.w / 2;
+  const ccy = child.y + child.h / 2;
+  const dx = ccx - pcx;
+  const dy = ccy - pcy;
+  const nx = Math.abs(dx) / ((parent.w + child.w) / 2);
+  const ny = Math.abs(dy) / ((parent.h + child.h) / 2);
 
-  const h = right > 0 ? { dir: "right" as Dir, gap: right } : left > 0 ? { dir: "left" as Dir, gap: left } : null;
-  const v = below > 0 ? { dir: "down" as Dir, gap: below } : above > 0 ? { dir: "up" as Dir, gap: above } : null;
+  // Penstabil keselarasan. "Lepas" = kartu sepenuhnya di luar induk pada sumbu itu.
+  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  const beyondRight = child.x >= parent.x + parent.w - 0.5;
+  const beyondLeft = child.x + child.w <= parent.x + 0.5;
+  const beyondBelow = child.y >= parent.y + parent.h - 0.5;
+  const beyondAbove = child.y + child.h <= parent.y + 0.5;
+  // Berapa saudara di sisi yang sama berbagi tepi dengan anak ini, per sumbu.
+  // Baris atas dua kelompok bisa kebetulan sejajar; yang paling banyak sekutunya menang.
+  let sharedX = 0;
+  let sharedY = 0;
+  for (const o of siblings) {
+    const oRight = o.x >= parent.x + parent.w - 0.5;
+    const oLeft = o.x + o.w <= parent.x + 0.5;
+    const oBelow = o.y >= parent.y + parent.h - 0.5;
+    const oAbove = o.y + o.h <= parent.y + 0.5;
+    if (((beyondRight && oRight) || (beyondLeft && oLeft)) && (near(o.x, child.x) || near(o.x + o.w, child.x + child.w))) {
+      sharedX += 1;
+    }
+    if (((beyondBelow && oBelow) || (beyondAbove && oAbove)) && (near(o.y, child.y) || near(o.y + o.h, child.y + child.h))) {
+      sharedY += 1;
+    }
+  }
+  if (sharedX !== sharedY) {
+    if (sharedX > sharedY) return dx >= 0 ? "right" : "left";
+    return dy >= 0 ? "down" : "up";
+  }
 
-  if (!h && !v) return fallback;
-  if (!h) return v!.dir;
-  if (!v) return h.dir;
-  if (Math.abs(h.gap - v.gap) <= TIE_RATIO * Math.max(h.gap, v.gap)) return fallback;
-  return h.gap < v.gap ? h.dir : v.dir;
+  if (nx === 0 && ny === 0) return fallback;
+  if (Math.abs(nx - ny) <= TIE_RATIO * Math.max(nx, ny)) return fallback;
+  if (nx > ny) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "down" : "up";
 }
 
 /** Anak per induk, sudah urut sortOrder. Cabang yatim tidak masuk di sini (lihat rootsOf). */
@@ -242,44 +276,18 @@ function bucketOf(nodes: IdeaNode[]): Map<string, IdeaNode[]> {
 }
 
 /**
- * Arah semua anak satu induk, dibaca bersama-sama.
- *
- * Satu kartu saja kadang ambigu: anak di pojok kelompok bawah berjarak 40 px
- * ke samping dan 80 px ke bawah — persis seperti anak di kelompok kiri yang
- * paling bawah. Yang membedakan adalah keselarasan: anak satu kelompok
- * berbagi tepi yang sama (kanan: tepi kiri sama; bawah: tepi atas sama).
- * Jadi bila anak hanya selaras di satu sumbu dan memang terpisah di sumbu itu,
- * sumbu itulah yang menentukan. Selain itu, jarak tepi (`sectorOf`).
+ * Arah setiap anak satu induk. Setiap anak dinilai dengan `sectorOf` terhadap
+ * saudara-saudaranya (penstabil keselarasan), dan induknya sebagai fallback.
  */
 function classifyChildren(
   parent: Box,
   kids: Array<{ id: string; box: Box }>,
   fallback: Dir,
 ): Map<string, Dir> {
-  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
   const out = new Map<string, Dir>();
   for (const kid of kids) {
-    const b = kid.box;
-    const others = kids.filter((other) => other.id !== kid.id).map((other) => other.box);
-    const sharesX = others.some(
-      (o) => near(o.x, b.x) || near(o.x + o.w, b.x + b.w),
-    );
-    const sharesY = others.some(
-      (o) => near(o.y, b.y) || near(o.y + o.h, b.y + b.h),
-    );
-    const right = b.x - (parent.x + parent.w);
-    const left = parent.x - (b.x + b.w);
-    const below = b.y - (parent.y + parent.h);
-    const above = parent.y - (b.y + b.h);
-    const xApplies = sharesX && (right > 0 || left > 0);
-    const yApplies = sharesY && (below > 0 || above > 0);
-
-    let dir = sectorOf(parent, b, fallback);
-    if (xApplies !== yApplies) {
-      if (xApplies) dir = right > 0 ? "right" : "left";
-      else dir = below > 0 ? "down" : "up";
-    }
-    out.set(kid.id, dir);
+    const siblings = kids.filter((other) => other.id !== kid.id).map((other) => other.box);
+    out.set(kid.id, sectorOf(parent, kid.box, fallback, siblings));
   }
   return out;
 }
@@ -359,6 +367,32 @@ function clearance(moving: Piece[], fixed: Piece[], dir: Dir, gap: number): numb
 }
 
 /**
+ * Sektor pertama anak yang terbaca berbeda dari penempatannya (null = semua cocok).
+ * Dibaca dari kotak kartu di dalam induk dengan fallback yang sama seperti
+ * `directionsOf` (arah induk), jadi hasilnya sama persis dengan pembacaan kanvas.
+ */
+function misfiled(
+  kids: IdeaNode[],
+  pieces: Piece[],
+  size: Size,
+  dirOf: (node: IdeaNode) => Dir,
+  fallback: Dir,
+): Dir | null {
+  const parentBox: Box = { x: 0, y: 0, w: size.w, h: size.h };
+  const boxFor = (id: string): Box | null => {
+    const piece = pieces.find((item) => item.id === id);
+    return piece ? { x: piece.x, y: piece.y, w: piece.w, h: piece.h } : null;
+  };
+  const all = kids.map((kid) => ({ id: kid.id, box: boxFor(kid.id) })).filter((item): item is { id: string; box: Box } => item.box !== null);
+  for (const item of all) {
+    const want = dirOf(kids.find((kid) => kid.id === item.id)!);
+    const siblings = all.filter((other) => other.id !== item.id).map((other) => other.box);
+    if (sectorOf(parentBox, item.box, fallback, siblings) !== want) return want;
+  }
+  return null;
+}
+
+/**
  * Inti penataan. Setiap subpohon dihitung bawah-atas sebagai bentuk relatif
  * terhadap kartunya sendiri. Anak-anak satu kelompok dipasang sebagai pita
  * (pitanya = kotak pembatas subpohon anak), dipusatkan terhadap induk, dan
@@ -372,12 +406,19 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
   const kidsOf = bucketOf(scope);
   const onPath = new Set<string>();
   const done = new Set<string>();
+  /** Koordinat relatif dibulatkan ke kelipatan 2 px, jadi hasilnya sama persis saat dibaca ulang. */
+  const even = (value: number) => Math.round(value / 2) * 2;
 
-  const groupAt = (dir: Dir, parent: Size, kids: Array<{ id: string; size: Size; pieces: Piece[] }>, extra: number): Piece[] => {
+  const groupAt = (
+    dir: Dir,
+    parent: Size,
+    kids: Array<{ id: string; size: Size; pieces: Piece[] }>,
+    extra: number,
+    shift: number,
+    depthGap: number,
+    crossGap: number,
+  ): Piece[] => {
     const horiz = dir === "right" || dir === "left";
-    // Sumbu kedalaman dan silang bertukar untuk arah tegak: 80 px ke bawah, 40 px ke samping.
-    const depthGap = horiz ? cfg.gapDepth : cfg.gapCross;
-    const crossGap = horiz ? cfg.gapCross : cfg.gapDepth;
     const boxOf = (pieces: Piece[]) => ({
       x0: Math.min(...pieces.map((p) => p.x)),
       y0: Math.min(...pieces.map((p) => p.y)),
@@ -388,12 +429,10 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
     const crossLen = (i: number) => (horiz ? boxes[i].y1 - boxes[i].y0 : boxes[i].x1 - boxes[i].x0);
     let total = crossGap * Math.max(0, kids.length - 1);
     for (let i = 0; i < kids.length; i += 1) total += crossLen(i);
-    let cursor = (horiz ? parent.h : parent.w) / 2 - total / 2;
+    let cursor = (horiz ? parent.h : parent.w) / 2 - total / 2 + shift;
 
     const out: Piece[] = [];
     // Anak tunggal: KARTUNYA dipusatkan terhadap induk (bukan kotak subpohonnya).
-    // Dengan begitu kartu selalu tumpang-tindih dengan induk di sumbu silang,
-    // sehingga sisinya tidak keliru terbaca bawah/atas meski subpohonnya menjorok.
     const single = kids.length === 1;
     kids.forEach((kid, i) => {
       let ox: number;
@@ -411,6 +450,8 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
         oy = dir === "down" ? parent.h + depthGap + extra : -depthGap - extra - kid.size.h;
         ox = cursor - boxes[i].x0;
       }
+      ox = even(ox);
+      oy = even(oy);
       for (const piece of kid.pieces) out.push({ ...piece, x: piece.x + ox, y: piece.y + oy });
       cursor += crossLen(i) + crossGap;
     });
@@ -421,7 +462,6 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
     onPath.add(node.id);
     done.add(node.id);
     const size = cfg.sizeOf(node);
-    const pieces: Piece[] = [{ id: node.id, x: 0, y: 0, w: size.w, h: size.h }];
 
     // Mode "compact": cabang yang diciutkan dianggap daun. Bawaannya "reserve": tetap dihitung.
     const kids = cfg.compact && node.isCollapsed
@@ -430,21 +470,45 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
     const shapes = new Map<string, Shape>();
     for (const kid of kids) shapes.set(kid.id, build(kid));
 
+    // Kelompok per sisi, dengan urutan sendiri.
+    const groups = new Map<Dir, Array<{ id: string; size: Size; pieces: Piece[] }>>();
     for (const dir of DIRS) {
       const group = cfg.orderKids(kids.filter((kid) => cfg.dirOf(kid) === dir), dir);
       if (group.length === 0) continue;
-      const items = group.map((kid) => ({ id: kid.id, size: shapes.get(kid.id)!.size, pieces: shapes.get(kid.id)!.pieces }));
-      const depthGap = dir === "right" || dir === "left" ? cfg.gapDepth : cfg.gapCross;
-      // Dorong kelompok ke luar sampai tidak menumpuk apa pun yang sudah dipasang.
-      let extra = 0;
-      let moving = groupAt(dir, size, items, extra);
-      for (let guard = 0; guard < 500; guard += 1) {
-        const need = clearance(moving, pieces, dir, depthGap);
-        if (need <= 0) break;
-        extra += need;
-        moving = groupAt(dir, size, items, extra);
+      groups.set(dir, group.map((kid) => ({ id: kid.id, size: shapes.get(kid.id)!.size, pieces: shapes.get(kid.id)!.pieces })));
+    }
+
+    // Penataan diulang bila ada anak yang kebetulan sejajar dengan kelompok lain
+    // sehingga sektornya terbaca berbeda dari penempatannya: kelompok yang
+    // bermasalah digeser 2 px di sumbu silangnya.
+    // Arah induk sendiri = fallback pembacaan `directionsOf` (akar selalu kanan).
+    const selfDir: Dir = roots.some((root) => root.id === node.id) ? "right" : cfg.dirOf(node);
+    const shifts = new Map<Dir, number>();
+    let pieces: Piece[] = [];
+    // 400 percobaan: cukup untuk 800 peta uji acak (seed 168 butuh lebih dari 60).
+    for (let attempt = 0; attempt < 400; attempt += 1) {
+      pieces = [{ id: node.id, x: 0, y: 0, w: size.w, h: size.h }];
+      for (const dir of DIRS) {
+        const items = groups.get(dir);
+        if (!items) continue;
+        const horiz = dir === "right" || dir === "left";
+        const depthGap = horiz ? cfg.gapDepth : cfg.gapCross;
+        const crossGap = horiz ? cfg.gapCross : cfg.gapDepth;
+        const shift = shifts.get(dir) ?? 0;
+        // Dorong kelompok ke luar sampai tidak menumpuk apa pun yang sudah dipasang.
+        let extra = 0;
+        let moving = groupAt(dir, size, items, extra, shift, depthGap, crossGap);
+        for (let guard = 0; guard < 500; guard += 1) {
+          const need = clearance(moving, pieces, dir, depthGap);
+          if (need <= 0) break;
+          extra += need;
+          moving = groupAt(dir, size, items, extra, shift, depthGap, crossGap);
+        }
+        pieces.push(...moving);
       }
-      pieces.push(...moving);
+      const bad = misfiled(kids, pieces, size, cfg.dirOf, selfDir);
+      if (!bad) break;
+      shifts.set(bad, (shifts.get(bad) ?? 0) + 2);
     }
 
     onPath.delete(node.id);
@@ -463,18 +527,19 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
       if (need <= 0) break;
       dy += need;
     }
+    dy = even(dy);
     for (const p of moving) placed.push({ ...p, y: p.y + dy });
   }
 
-  // Pembulatan ke kelipatan 2 px agar tepi kartu tajam. Akar pertama tidak disentuh.
+  // Anchor (akar pertama) tidak disentuh. Akar lain dibulatkan supaya stabil saat dibaca ulang.
   const anchorId = roots[0]?.id;
   const out = new Map<string, Placed>();
   for (const piece of placed) {
     const keep = piece.id === anchorId;
     out.set(piece.id, {
       id: piece.id,
-      x: keep ? piece.x : Math.round(piece.x / 2) * 2,
-      y: keep ? piece.y : Math.round(piece.y / 2) * 2,
+      x: keep ? piece.x : even(piece.x),
+      y: keep ? piece.y : even(piece.y),
     });
   }
   return out;

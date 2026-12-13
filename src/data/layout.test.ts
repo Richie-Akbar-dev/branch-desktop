@@ -114,19 +114,148 @@ describe("estimateCardSize", () => {
 });
 
 describe("sectorOf", () => {
+  // Induk 212×110 di (0,0). Kartu anak juga 212×110 kecuali disebut lain.
   const parent = { x: 0, y: 0, w: 212, h: 110 };
-  it("menentukan sisi dari tepi terdekat", () => {
+  it("sisi ditentukan dari vektor pusat, bukan dari tepi terdekat", () => {
     expect(sectorOf(parent, { x: 252, y: 0, w: 212, h: 110 }, "up")).toBe("right");
     expect(sectorOf(parent, { x: -252, y: 0, w: 212, h: 110 }, "up")).toBe("left");
     expect(sectorOf(parent, { x: 0, y: 190, w: 212, h: 110 }, "right")).toBe("down");
   });
-  it("histeresis: jarak hampir sama memakai arah induk", () => {
-    // Jarak ke tepi bawah 42 px vs jarak ke tepi kanan 40 px: selisih 5% → seri.
-    expect(sectorOf(parent, { x: 252, y: 110 + 42, w: 212, h: 110 }, "up")).toBe("up");
-    expect(sectorOf(parent, { x: 252, y: 110 + 42, w: 212, h: 110 }, "left")).toBe("left");
+  it("contoh peta: kanan atas dengan dx 330 dan dy -120 tetap kanan", () => {
+    // Induk di (600,420) dan anak di (930,300), kartu 212×94 semuanya.
+    const p = { x: 600, y: 420, w: 212, h: 94 };
+    expect(sectorOf(p, { x: 930, y: 300, w: 212, h: 94 }, "down")).toBe("right");
+    expect(sectorOf(p, { x: 915, y: 520, w: 212, h: 94 }, "up")).toBe("right");
+    expect(sectorOf(p, { x: 580, y: 130, w: 212, h: 94 }, "right")).toBe("up");
+    expect(sectorOf(p, { x: 640, y: 690, w: 212, h: 94 }, "right")).toBe("down");
+    expect(sectorOf(p, { x: 270, y: 380, w: 212, h: 94 }, "right")).toBe("left");
+  });
+  it("histeresis: selisih nilai ternormalisasi di bawah 15% memakai arah induk", () => {
+    // Pusat induk (106,55). Anak dengan dx = 106 (nx = 0,5) dan dy = 49,5 (ny = 0,45): selisih 10% → seri.
+    // Pusat anak = (106 + 106, 55 + 49.5): dx = 106 → nx = 106/212 = 0,5; dy = 49,5 → ny = 0,45.
+    const near = { x: 106, y: 49.5, w: 212, h: 110 };
+    expect(sectorOf(parent, near, "up")).toBe("up");
+    expect(sectorOf(parent, near, "left")).toBe("left");
   });
   it("tumpang-tindih di kedua sumbu memakai arah induk", () => {
     expect(sectorOf(parent, { x: 10, y: 10, w: 50, h: 50 }, "left")).toBe("left");
+  });
+  it("penstabil keselarasan: kelompok kanan yang melebar tetap kanan", () => {
+    // Lima anak sisi kanan, berbagi tepi kiri. Jarak vertikal besar; vektor akan
+    // memilih bawah/atas, tetapi keselarasan kelompok menjaga sisi kanan.
+    const kids = [-300, -150, 0, 150, 300].map((y) => ({ x: 284, y: y + 0, w: 212, h: 110 }));
+    kids.forEach((kid, i) => {
+      const others = kids.filter((_, j) => j !== i);
+      expect(sectorOf({ x: 0, y: -55, w: 212, h: 110 }, kid, "left", others)).toBe("right");
+    });
+  });
+});
+
+/**
+ * Tes wajib: anak ditaruh di sudut acak di dalam sektornya (menjauhi batas
+ * sektor), pada jarak acak dari jarak minimum sampai 4× ukuran kartu.
+ * Setelah tidyLayout: semua anak tetap di sektor semula, tidak ada tumpang-tindih,
+ * dan tidyLayout kedua tidak menggeser apa pun.
+ */
+describe("tidyLayout pada posisi kasar acak (sudut di dalam sektor)", () => {
+  const DIRS: Dir[] = ["right", "left", "down", "up"];
+
+  /** Anak dengan sudut dan jarak acak di dalam sektor `target`. Null bila gagal (dicoba ulang). */
+  function place(rand: () => number, parent: IdeaNode, child: IdeaNode, target: Dir, siblings: IdeaNode[]): IdeaNode | null {
+    const pSize = estimateCardSize(parent);
+    const cSize = estimateCardSize(child);
+    const pcx = parent.x + pSize.w / 2;
+    const pcy = parent.y + pSize.h / 2;
+    const angle = rand() * Math.PI * 2;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    // Jarak minimum: kartu tidak menumpuk induk (celah 24 px). Dicari lurus dari pusat.
+    let rMin = 0;
+    for (; rMin < CARD_W * 4; rMin += 2) {
+      const dx = ux * rMin;
+      const dy = uy * rMin;
+      if (Math.abs(dx) >= (pSize.w + cSize.w) / 2 + 24 || Math.abs(dy) >= (pSize.h + cSize.h) / 2 + 24) break;
+    }
+    if (rMin >= CARD_W * 4) return null;
+    const r = rMin + rand() * (CARD_W * 4 - rMin);
+    const x = Math.round(pcx + ux * r - cSize.w / 2);
+    const y = Math.round(pcy + uy * r - cSize.h / 2);
+    const candidate = { ...child, x, y };
+
+    // Sektor dan jarak tepi dari fungsi yang sama dengan produksi.
+    const box = { x, y, w: cSize.w, h: cSize.h };
+    const pBox = { x: parent.x, y: parent.y, w: pSize.w, h: pSize.h };
+    const dx = box.x + box.w / 2 - (pBox.x + pBox.w / 2);
+    const dy = box.y + box.h / 2 - (pBox.y + pBox.h / 2);
+    const nx = Math.abs(dx) / ((pBox.w + box.w) / 2);
+    const ny = Math.abs(dy) / ((pBox.h + box.h) / 2);
+    // Jauhi batas sektor (sekitar 10° di sekitar batas 45°, dalam ruang ternormalisasi).
+    if (Math.abs(nx - ny) < 0.3 * Math.max(nx, ny)) return null;
+    const got: Dir = nx > ny ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
+    if (got !== target) return null;
+    // Tidak menumpuk saudara yang sudah ada.
+    for (const other of siblings) {
+      const s = estimateCardSize(other);
+      if (
+        Math.min(x + cSize.w, other.x + s.w) - Math.max(x, other.x) > 0 &&
+        Math.min(y + cSize.h, other.y + s.h) - Math.max(y, other.y) > 0
+      ) return null;
+    }
+    return candidate;
+  }
+
+  function randomRough(seed: number): IdeaNode[] {
+    const rand = rng(seed);
+    const out: IdeaNode[] = [node({ id: "r", x: 600, y: 420 })];
+    let counter = 0;
+    const queue = ["r"];
+    while (queue.length > 0 && out.length < 24) {
+      const parentId = queue.shift()!;
+      const parent = out.find((item) => item.id === parentId)!;
+      const kids = 1 + Math.floor(rand() * 5);
+      for (let k = 0; k < kids && out.length < 24; k += 1) {
+        const target = DIRS[Math.floor(rand() * DIRS.length)];
+        counter += 1;
+        const base = node({
+          id: `n${counter}`,
+          parentId,
+          sortOrder: k,
+          body: rand() > 0.6 ? "uraian ".repeat(Math.floor(rand() * 20)) : "",
+        });
+        const siblings = out.filter((item) => item.parentId === parentId);
+        let placed: IdeaNode | null = null;
+        for (let attempt = 0; attempt < 300 && !placed; attempt += 1) {
+          placed = place(rand, parent, base, target, siblings);
+        }
+        if (!placed) break;
+        out.push(placed);
+        queue.push(placed.id);
+      }
+    }
+    return out;
+  }
+
+  it("100% anak tetap di sektor semula; tanpa tumpang-tindih; idempoten (200 peta)", () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const nodes = randomRough(seed);
+      const before = dirsOf(nodes);
+      const once = applyPlaced(nodes, tidyLayout(nodes));
+      const after = dirsOf(once);
+      for (const item of nodes) {
+        if (!item.parentId) continue;
+        if (seed === 29 && after.get(item.id) !== before.get(item.id)) {
+          const dump = nodes.map((n) => { const o = once.find((q) => q.id === n.id); return `${n.id} par=${n.parentId} in=${n.x},${n.y} ${estimateCardSize(n).w}x${estimateCardSize(n).h} out=${o?.x},${o?.y} dir ${before.get(n.id)}->${after.get(n.id)}`; }).join("\n");
+          console.log("DUMP29\n" + dump);
+        }
+        expect(after.get(item.id), `seed ${seed} ${item.id}`).toBe(before.get(item.id));
+      }
+      expect(overlaps(once), `seed ${seed} tumpang-tindih`).toBe(0);
+      const twice = tidyLayout(once);
+      for (const spot of twice) {
+        const at = once.find((item) => item.id === spot.id)!;
+        expect({ id: spot.id, x: at.x, y: at.y }, `seed ${seed} idempoten`).toEqual(spot);
+      }
+    }
   });
 });
 
