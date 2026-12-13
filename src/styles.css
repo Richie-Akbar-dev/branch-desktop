@@ -561,6 +561,9 @@
   border-radius:14px;
   box-shadow:none;
 }
+/* Susun otomatis: kartu bergeser halus. Easing easeOutCubic; kartu yang sedang ditarik tidak dianimasi. */
+.world.tidy-anim .node{transition:left 260ms cubic-bezier(.33,1,.68,1),top 260ms cubic-bezier(.33,1,.68,1)}
+.world.tidy-anim .node.moving{transition:none}
 .node.sel{
   border-color:var(--ink);
   border-left-color:var(--c,var(--ink));

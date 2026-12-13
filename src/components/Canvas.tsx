@@ -477,6 +477,35 @@ export function Canvas() {
     return () => window.removeEventListener("keydown", onKey);
   }, [zoomBy, fitToView, ws]);
 
+  /* ── Animasi susun otomatis (hanya lapisan tampilan) ───────────────────────
+     Posisi akhir sudah disimpan sekali oleh workspace. Di sini kartu hanya
+     bergeser dari posisi lama ke posisi baru lewat transisi CSS (260 ms,
+     easeOutCubic). Mati bila kartu lebih dari 300 atau pengguna minta gerak
+     dikurangi. Garis dihitung ulang tiap frame selama transisi. */
+  const [, setAnimTick] = useState(0);
+  const reducedMotion =
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const animOn =
+    ws.tidyStamp > 0 &&
+    ws.activeNodes.length <= 300 &&
+    !reducedMotion &&
+    Date.now() - ws.tidyStamp < 320;
+  useEffect(() => {
+    if (!ws.tidyStamp) return;
+    const timer = window.setTimeout(() => setAnimTick((tick) => tick + 1), 320);
+    let frame = 0;
+    const started = performance.now();
+    const loop = () => {
+      drawEdges();
+      if (performance.now() - started < 330) frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
+  }, [ws.tidyStamp, drawEdges]);
+
   /* Pengukur kartu: ukuran yang benar-benar tampil dipakai saat merapikan. */
   const { registerMeasurer } = ws;
   useEffect(() => {
@@ -580,7 +609,7 @@ export function Canvas() {
       )}
 
       <div
-        className="world"
+        className={"world" + (animOn ? " tidy-anim" : "")}
         ref={worldRef}
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
       >

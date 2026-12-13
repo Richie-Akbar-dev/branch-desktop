@@ -118,6 +118,8 @@ type WorkspaceValue = {
   tidy: () => void;
   /** Rapikan cabang ini: hanya subpohon cabang terpilih, dengan cabang itu sebagai jangkar. */
   tidyBranch: () => void;
+  /** Waktu (ms) terakhir susun otomatis mengubah posisi; 0 = belum pernah. */
+  tidyStamp: number;
   /** Susun dari awal menurut satu arah. Arahnya tidak disimpan. */
   arrangeFrom: (direction: Arrangement) => void;
   /** Kanvas mendaftarkan cara mengukur kartu yang sebenarnya tampil di layar. */
@@ -604,6 +606,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   /** Pemicu susun otomatis: naik setiap kali kartu dijatuhkan. */
   const [dropTick, setDropTick] = useState(0);
+  /** Waktu (ms) terakhir susun otomatis mengubah posisi. Dipakai kanvas untuk animasi tampilan. */
+  const [tidyStamp, setTidyStamp] = useState(0);
 
   /** Menyimpan posisi kartu setelah ditarik. Satu kali tulis untuk semua kartu. */
   const pinNodes = useCallback(
@@ -694,6 +698,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const placed = tidyLayout(inMap, { sizeOf: sizeOfNode, anchorId });
       const changed = commitPositions(mapId, placed, !silent);
       if (!silent) say(t(changed ? "toast.tidied" : "toast.tidyNone"));
+      else if (changed) setTidyStamp(Date.now());
     },
     [commitPositions, say, sizeOfNode, t],
   );
@@ -736,6 +741,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   /* Susun otomatis: setelah perubahan struktur atau kartu dijatuhkan, dirapikan
      dengan jeda 150 ms. Tidak jalan saat map baru dibuka (itu bukan perubahan). */
   const autoMapRef = useRef<string | null>(null);
+  // Dibaca lewat ref agar efek di bawah hanya berjalan saat pemicunya berubah.
+  const tidyNowRef = useRef(tidyNow);
+  tidyNowRef.current = tidyNow;
   const structureKey = useMemo(
     () =>
       activeNodes
@@ -750,9 +758,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!autoArrange || !activeMapId) return;
-    const id = window.setTimeout(() => tidyNow(true, null), 150);
+    const id = window.setTimeout(() => tidyNowRef.current(true, null), 150);
     return () => window.clearTimeout(id);
-  }, [autoArrange, activeMapId, structureKey, dropTick, tidyNow]);
+  }, [autoArrange, activeMapId, structureKey, dropTick]);
 
   const deleteNode = useCallback(
     (id: string) => {
@@ -968,6 +976,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     pinNodes,
     tidy,
     tidyBranch,
+    tidyStamp,
     arrangeFrom,
     registerMeasurer,
     autoArrange,
