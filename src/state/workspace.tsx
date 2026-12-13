@@ -76,7 +76,8 @@ type WorkspaceValue = {
   activeNodes: IdeaNode[];
   activeNode: IdeaNode | null;
   activeNodeId: string | null;
-  selectNode: (id: string) => void;
+  /** Memilih kartu, atau membatalkan pilihan bila null. */
+  selectNode: (id: string | null) => void;
 
   /* ── Keadaan dasbor ───────────────────────────────────────────────── */
   filter: LibraryFilter;
@@ -113,8 +114,10 @@ type WorkspaceValue = {
   reorderNode: (id: string, direction: -1 | 1) => void;
   setNodeTags: (id: string, names: string[]) => void;
   pinNodes: (positions: Array<{ id: string; x: number; y: number }>) => void;
-  /** Rapikan: menata kartu tanpa menyentuh kamera. Memakai cabang terpilih sebagai jangkar bila ada. */
+  /** Rapikan: menata SELURUH peta, apa pun seleksinya. Kamera tidak disentuh. */
   tidy: () => void;
+  /** Rapikan cabang ini: hanya subpohon cabang terpilih, dengan cabang itu sebagai jangkar. */
+  tidyBranch: () => void;
   /** Susun dari awal menurut satu arah. Arahnya tidak disimpan. */
   arrangeFrom: (direction: Arrangement) => void;
   /** Kanvas mendaftarkan cara mengukur kartu yang sebenarnya tampil di layar. */
@@ -368,7 +371,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [seedIfNeeded],
   );
 
-  const selectNode = useCallback((id: string) => setActiveNodeId(id), []);
+  const selectNode = useCallback((id: string | null) => setActiveNodeId(id), []);
 
   /* ── Dialog ─────────────────────────────────────────────────────────── */
   const closeDialog = useCallback(() => setDialog(null), []);
@@ -679,14 +682,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [restorePositions],
   );
 
-  /** Rapikan. `silent` = dipanggil otomatis: tanpa toast dan tanpa Ctrl+Z. */
+  /**
+   * Rapikan. `anchorId` null = seluruh map. `silent` = dipanggil otomatis:
+   * tanpa toast dan tanpa Ctrl+Z.
+   */
   const tidyNow = useCallback(
-    (silent: boolean) => {
+    (silent: boolean, anchorId: string | null) => {
       const mapId = activeMapIdRef.current;
       if (!mapId) return;
       const inMap = nodesRef.current.filter((node) => node.mapId === mapId);
-      const selected = activeNodeIdRef.current;
-      const anchorId = selected && inMap.some((node) => node.id === selected) ? selected : null;
       const placed = tidyLayout(inMap, { sizeOf: sizeOfNode, anchorId });
       const changed = commitPositions(mapId, placed, !silent);
       if (!silent) say(t(changed ? "toast.tidied" : "toast.tidyNone"));
@@ -694,7 +698,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [commitPositions, say, sizeOfNode, t],
   );
 
-  const tidy = useCallback(() => tidyNow(false), [tidyNow]);
+  const tidy = useCallback(() => tidyNow(false, null), [tidyNow]);
+
+  const tidyBranch = useCallback(() => {
+    const mapId = activeMapIdRef.current;
+    const selected = activeNodeIdRef.current;
+    if (!mapId || !selected) return;
+    const inMap = nodesRef.current.filter((node) => node.mapId === mapId);
+    // Hanya cabang yang punya anak yang bisa dirapikan; daun tidak punya subpohon.
+    if (!inMap.some((node) => node.parentId === selected)) return;
+    tidyNow(false, selected);
+  }, [tidyNow]);
 
   const arrangeFrom = useCallback(
     (direction: Arrangement) => {
@@ -736,7 +750,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!autoArrange || !activeMapId) return;
-    const id = window.setTimeout(() => tidyNow(true), 150);
+    const id = window.setTimeout(() => tidyNow(true, null), 150);
     return () => window.clearTimeout(id);
   }, [autoArrange, activeMapId, structureKey, dropTick, tidyNow]);
 
@@ -953,6 +967,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setNodeTags,
     pinNodes,
     tidy,
+    tidyBranch,
     arrangeFrom,
     registerMeasurer,
     autoArrange,

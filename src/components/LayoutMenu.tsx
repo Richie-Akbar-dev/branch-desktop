@@ -70,6 +70,9 @@ export function LayoutMenu() {
     items[next]?.focus();
   }
 
+  // "Rapikan cabang ini" hanya aktif bila ada kartu terpilih yang punya anak.
+  const branchHasKids = !!ws.activeNodeId && ws.activeNodes.some((node) => node.parentId === ws.activeNodeId);
+
   return (
     <div className="layout-menu" ref={rootRef}>
       <button
@@ -131,6 +134,19 @@ export function LayoutMenu() {
               ))}
             </div>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            className="layout-item"
+            disabled={!branchHasKids}
+            aria-disabled={!branchHasKids}
+            onClick={() => {
+              close(true);
+              ws.tidyBranch();
+            }}
+          >
+            {t("canvas.tidyBranch")}
+          </button>
           <div className="layout-sep" role="separator" />
           <button
             type="button"

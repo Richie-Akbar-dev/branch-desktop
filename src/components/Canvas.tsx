@@ -32,6 +32,63 @@ type Grab = {
  *   · menggeser latar dan zoom memang lewat state, karena seluruh isi kanvas
  *     harus ikut bergerak.
  */
+/**
+ * Menu klik kanan kartu. Satu aksi: Rapikan cabang ini (aktif bila cabang punya anak).
+ * Escape dan klik di luar menutup; fokus pindah ke aksi pertama saat dibuka.
+ */
+function NodeMenu({
+  menu,
+  hasKids,
+  onClose,
+}: {
+  menu: { id: string; x: number; y: number };
+  hasKids: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const ws = useWorkspace();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    rootRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const onDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [onClose]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="node-menu"
+      role="menu"
+      aria-label={t("canvas.more")}
+      style={{ left: menu.x, top: menu.y }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        className="layout-item"
+        disabled={!hasKids}
+        aria-disabled={!hasKids}
+        onClick={() => {
+          onClose();
+          ws.tidyBranch();
+        }}
+      >
+        {t("canvas.tidyBranch")}
+      </button>
+    </div>
+  );
+}
+
 export function Canvas() {
   const ws = useWorkspace();
   const { t } = useI18n();
@@ -55,6 +112,10 @@ export function Canvas() {
 
   const grabRef = useRef<Grab | null>(null);
   const panRef = useRef<{ x0: number; y0: number; px: number; py: number } | null>(null);
+  /* Klik di latar kosong (bukan geseran) membatalkan seleksi. Dicatat saat tombol ditekan. */
+  const bgDownRef = useRef<{ x: number; y: number } | null>(null);
+  /* Menu klik kanan kartu: posisi relatif kanvas dan kartu yang dimaksud. */
+  const [nodeMenu, setNodeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   /* Simpan posisi hasil tarikan. Dipakai dari listener jendela, jadi harus
      selalu menunjuk versi terbaru — bukan versi saat listener dipasang. */
@@ -189,6 +250,7 @@ export function Canvas() {
     const target = event.target as HTMLElement;
     if (target.closest(".node") || target.closest(".canvas-foot") || target.closest(".minimap")) return;
     blockNativeSelection(event);
+    bgDownRef.current = { x: event.clientX, y: event.clientY };
     panRef.current = { x0: event.clientX, y0: event.clientY, px: view.x, py: view.y };
     setPanning(true);
   };
@@ -223,7 +285,13 @@ export function Canvas() {
       }));
     };
 
-    const up = () => {
+    const up = (event: MouseEvent) => {
+      // Klik latar (gerak di bawah 4 px) membatalkan seleksi; geseran latar tidak.
+      const down = bgDownRef.current;
+      if (down && Math.abs(event.clientX - down.x) + Math.abs(event.clientY - down.y) < 4) {
+        if (!grabRef.current) ws.selectNode(null);
+      }
+      bgDownRef.current = null;
       const grab = grabRef.current;
       if (grab) {
         if (grab.moved) {
@@ -245,7 +313,7 @@ export function Canvas() {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
     };
-  }, [drawEdges]);
+  }, [drawEdges, ws]);
 
   const startGrab = (event: React.MouseEvent, node: IdeaNode, element: HTMLDivElement | null) => {
     if (!element) return;
@@ -299,6 +367,20 @@ export function Canvas() {
   /* ── Pintasan papan ketik ─────────────────────────────────────────────── */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Escape: batalkan seleksi. Diabaikan bila menu atau dialog sedang terbuka
+      // (mereka menangani Escape sendiri) dan saat sedang menulis.
+      if (event.key === "Escape") {
+        const active = document.activeElement;
+        const typing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!event.defaultPrevented && !typing && !document.querySelector(".dialog")) {
+          if (ws.activeNodeId) ws.selectNode(null);
+        }
+        return;
+      }
+
       // Delete: hapus cabang yang sedang dipilih (asal tidak sedang menulis)
       if (event.key === "Delete") {
         const active = document.activeElement;
@@ -489,6 +571,14 @@ export function Canvas() {
     >
       {hintOn && <div className="hint">{t("canvas.hint")}</div>}
 
+      {nodeMenu && (
+        <NodeMenu
+          menu={nodeMenu}
+          hasKids={ws.activeNodes.some((node) => node.parentId === nodeMenu.id)}
+          onClose={() => setNodeMenu(null)}
+        />
+      )}
+
       <div
         className="world"
         ref={worldRef}
@@ -503,6 +593,13 @@ export function Canvas() {
             kids={kidsCount(node.id)}
             onGrab={(event, element) => startGrab(event, node, element)}
             onSelect={() => ws.selectNode(node.id)}
+            onContext={(event) => {
+              ws.selectNode(node.id);
+              const box = canvasRef.current?.getBoundingClientRect();
+              const x = event.clientX - (box?.left ?? 0);
+              const y = event.clientY - (box?.top ?? 0);
+              setNodeMenu({ id: node.id, x, y });
+            }}
             onToggleBody={() => ws.updateNode(node.id, { bodyHidden: !node.bodyHidden })}
             onToggleKids={() => ws.updateNode(node.id, { isCollapsed: !node.isCollapsed })}
             onAdd={() => ws.createNode(node.id)}

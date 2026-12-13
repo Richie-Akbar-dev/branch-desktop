@@ -22,6 +22,7 @@ export const NodeCard = memo(function NodeCard({
   kids,
   onGrab,
   onSelect,
+  onContext,
   onToggleBody,
   onToggleKids,
   onAdd,
@@ -31,6 +32,8 @@ export const NodeCard = memo(function NodeCard({
   kids: number;
   onGrab: (event: React.MouseEvent, element: HTMLDivElement | null) => void;
   onSelect: () => void;
+  /** Klik kanan: menu kartu (mis. Rapikan cabang ini). */
+  onContext: (event: React.MouseEvent) => void;
   onToggleBody: () => void;
   onToggleKids: () => void;
   onAdd: () => void;
@@ -65,6 +68,10 @@ export const NodeCard = memo(function NodeCard({
         if (act.dataset.act === "body") onToggleBody();
         else if (act.dataset.act === "kids") onToggleKids();
         else if (act.dataset.act === "add") onAdd();
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContext(event);
       }}
       onDoubleClick={(event) => {
         if ((event.target as HTMLElement).closest("[data-act]")) return;

@@ -27,6 +27,8 @@ dan proyek ini memakai [Semantic Versioning](https://semver.org/lang/id/).
 - Rapikan membaca arah cabang dari vektor pusat induk ke pusat anak (dinormalisasi ukuran kartu), bukan dari jarak tepi. Kanan atas tetap kanan, atas tetap atas.
 - Jarak tata letak dipisah per orientasi dan disimpan di satu tempat (`GAPS`): horizontal 72 px ke samping dengan celah 24 px; vertikal 64 px ke bawah dengan celah 32 px. Peta ke kanan tidak lagi setinggi peta ke bawah.
 - Susun dari awal dan Rapikan memakai satu mesin penataan (pemusatan dan pembulatan 2 px yang sama). Rapikan tepat setelah susun dari awal tidak lagi menggeser kartu.
+- Rapikan (tombol dan Shift+R) selalu menata seluruh peta, apa pun seleksinya. "Rapikan cabang ini" ada di menu "..." dan klik kanan kartu, aktif bila cabang punya anak.
+- Seleksi kartu bisa dibatalkan: Escape dan klik latar kosong (geseran latar tidak membatalkan).
 - Garis cabang menempel di sisi kartu sesuai arahnya (kiri, kanan, atas, bawah) dan memakai kurva yang sesuai.
 - Mode Otomatis merapikan setelah perubahan struktur atau kartu dijatuhkan, bukan setiap gerakan tarik.
 - Tata letak kanvas: fungsi `tidyLayout` (merapikan dengan menghormati posisi kasar), `computeLayout` (susun dari awal, enam arah), dan `placeNewChild` (posisi cabang baru). Dilengkapi tes acak berbenih.
