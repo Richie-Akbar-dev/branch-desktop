@@ -5,6 +5,7 @@ import {
   CARD_W,
   computeLayout,
   directionsOf,
+  GAPS,
   estimateCardSize,
   placeNewChild,
   sectorOf,
@@ -333,7 +334,8 @@ describe("tidyLayout", () => {
       .sort((a, b) => a - b);
     const gaps = ys.slice(1).map((y, i) => y - ys[i] - CARD_H);
     expect(new Set(gaps).size).toBe(1);
-    expect(gaps[0]).toBe(80);
+    // Kelompok kanan: kartu bertumpuk vertikal, celah silang horizontal = 24 px.
+    expect(gaps[0]).toBe(GAPS.horizontal.cross);
     const xs = new Set(placed.filter((item) => item.id !== "r").map((item) => item.x));
     expect(xs.size).toBe(1);
   });
@@ -440,18 +442,18 @@ describe("placeNewChild", () => {
   it("anak pertama berada di sisi arah induknya, tidak menumpuk", () => {
     const nodes = [node({ id: "r", x: 0, y: 0 })];
     const spot = placeNewChild(nodes, "r");
-    expect(spot.x).toBe(CARD_W + 40);
+    expect(spot.x).toBe(CARD_W + GAPS.horizontal.depth);
     expect(spot.y).toBe(0);
   });
 
-  it("anak berikutnya di bawah saudara terakhir, berjarak 80 px", () => {
+  it("anak berikutnya di bawah saudara terakhir, berjarak celah silang (24 px)", () => {
     const nodes = [
       node({ id: "r", x: 0, y: 0 }),
-      node({ id: "a", parentId: "r", sortOrder: 0, x: 252, y: 0 }),
+      node({ id: "a", parentId: "r", sortOrder: 0, x: CARD_W + GAPS.horizontal.depth, y: 0 }),
     ];
     const spot = placeNewChild(nodes, "r");
-    expect(spot.x).toBe(252);
-    expect(spot.y).toBe(CARD_H + 80);
+    expect(spot.x).toBe(CARD_W + GAPS.horizontal.depth);
+    expect(spot.y).toBe(CARD_H + GAPS.horizontal.cross);
   });
 });
 

@@ -12,12 +12,25 @@ import type { IdeaNode, NodeTree } from "./types";
  *   horizontal (antar kolom kedalaman) = 40 px  → langkah kolom = 212 + 40
  *   vertikal   (antar baris)           = 80 px  → langkah baris = 110 + 80
  */
-export const GAP_X = 40;
-export const GAP_Y = 80;
-export const LAYOUT_COL = 252; // CARD_W (212) + GAP_X
-export const LAYOUT_ROW = 190; // CARD_H (110) + GAP_Y
 export const CARD_W = 212;
 export const CARD_H = 110;
+
+/**
+ * SATU tempat untuk semua jarak tata letak (dipakai computeLayout, tidyLayout,
+ * placeNewChild, dan applyLayout).
+ *  · depth: jarak induk ke anak di sepanjang sumbu arah (tepi ke tepi).
+ *  · cross: jarak antartepi antar kartu sekelompok di sumbu tegaknya.
+ * Horizontal (kanan/kiri): kelompok bertumpuk vertikal, jadi cross rapat (24).
+ * Vertikal (bawah/atas): kelompok berjajar horizontal, cross lebih lapang (32).
+ */
+export const GAPS = {
+  horizontal: { depth: 72, cross: 24 },
+  vertical: { depth: 64, cross: 32 },
+} as const;
+
+/** Kisi untuk applyLayout (perletakan awal map yang belum pernah ditata). */
+const LAYOUT_COL = CARD_W + GAPS.horizontal.depth;
+const LAYOUT_ROW = CARD_H + GAPS.horizontal.cross;
 
 /** Anak-anak sebuah cabang, sudah urut. */
 export function childrenOf(nodes: IdeaNode[], id: string | null): IdeaNode[] {
@@ -339,8 +352,6 @@ type TreeConfig = {
   dirOf: (node: IdeaNode) => Dir;
   /** Urutan anak dalam satu kelompok. */
   orderKids: (kids: IdeaNode[], dir: Dir) => IdeaNode[];
-  gapDepth: number;
-  gapCross: number;
   compact: boolean;
 };
 
@@ -492,8 +503,8 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
         const items = groups.get(dir);
         if (!items) continue;
         const horiz = dir === "right" || dir === "left";
-        const depthGap = horiz ? cfg.gapDepth : cfg.gapCross;
-        const crossGap = horiz ? cfg.gapCross : cfg.gapDepth;
+        const depthGap = horiz ? GAPS.horizontal.depth : GAPS.vertical.depth;
+        const crossGap = horiz ? GAPS.horizontal.cross : GAPS.vertical.cross;
         const shift = shifts.get(dir) ?? 0;
         // Dorong kelompok ke luar sampai tidak menumpuk apa pun yang sudah dipasang.
         let extra = 0;
@@ -523,7 +534,7 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
     let dy = 0;
     for (let guard = 0; guard < 500; guard += 1) {
       const shifted = moving.map((p) => ({ ...p, y: p.y + dy }));
-      const need = clearance(shifted, placed, "down", cfg.gapCross);
+      const need = clearance(shifted, placed, "down", GAPS.vertical.depth);
       if (need <= 0) break;
       dy += need;
     }
@@ -545,13 +556,9 @@ function layoutTree(scope: IdeaNode[], roots: IdeaNode[], cfg: TreeConfig): Map<
   return out;
 }
 
-/** Opsi tidyLayout dan computeLayout. Jarak bawaan: 40 px horizontal, 80 px vertikal. */
+/** Opsi tidyLayout dan computeLayout. Jarak diambil dari GAPS. */
 export type LayoutOptions = {
   sizeOf?: (node: IdeaNode) => Size;
-  /** Jarak induk ke anak di sepanjang sumbu arah (bawaan 40). */
-  gapDepth?: number;
-  /** Jarak antartepi antar kelompok di sumbu tegaknya (bawaan 80). */
-  gapCross?: number;
   /** Cabang yang tidak bergerak dan menjadi pusat penataan. Null = seluruh map. */
   anchorId?: string | null;
   /** "reserve" (bawaan): anak cabang yang diciutkan tetap dihitung. "compact": dianggap daun. */
@@ -561,8 +568,6 @@ export type LayoutOptions = {
 function configFrom(options: LayoutOptions) {
   return {
     sizeOf: options.sizeOf ?? estimateCardSize,
-    gapDepth: options.gapDepth ?? GAP_X,
-    gapCross: options.gapCross ?? GAP_Y,
     compact: options.collapsedMode === "compact",
   };
 }
@@ -696,8 +701,8 @@ export function placeNewChild(
   const group = siblings.filter((node) => (dirs.get(node.id) ?? parentDir) === dir);
 
   const horiz = dir === "right" || dir === "left";
-  const depthGap = horiz ? GAP_X : GAP_Y;
-  const crossGap = horiz ? GAP_Y : GAP_X;
+  const depthGap = horiz ? GAPS.horizontal.depth : GAPS.vertical.depth;
+  const crossGap = horiz ? GAPS.horizontal.cross : GAPS.vertical.cross;
   const size = { w: CARD_W, h: CARD_H };
   const pb = boxOf(parent);
 
