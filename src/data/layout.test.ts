@@ -158,6 +158,34 @@ describe("sectorOf", () => {
  * Setelah tidyLayout: semua anak tetap di sektor semula, tidak ada tumpang-tindih,
  * dan tidyLayout kedua tidak menggeser apa pun.
  */
+describe("contoh peta pengguna (lima arah kasar)", () => {
+  it("kanan atas, kanan bawah, kiri, bawah, atas tetap di sisinya; rapikan dua kali tidak menggeser", () => {
+    const nodes = [
+      node({ id: "p", x: 600, y: 420, body: "" }),
+      node({ id: "ka", parentId: "p", sortOrder: 0, x: 930, y: 300 }),
+      node({ id: "kb", parentId: "p", sortOrder: 1, x: 915, y: 520 }),
+      node({ id: "ki", parentId: "p", sortOrder: 2, x: 270, y: 380 }),
+      node({ id: "ba", parentId: "p", sortOrder: 3, x: 640, y: 690 }),
+      node({ id: "at", parentId: "p", sortOrder: 4, x: 580, y: 130 }),
+    ];
+    const before = dirsOf(nodes);
+    expect(before.get("ka")).toBe("right");
+    expect(before.get("kb")).toBe("right");
+    expect(before.get("ki")).toBe("left");
+    expect(before.get("ba")).toBe("down");
+    expect(before.get("at")).toBe("up");
+    const once = applyPlaced(nodes, tidyLayout(nodes));
+    const after = dirsOf(once);
+    for (const id of ["ka", "kb", "ki", "ba", "at"]) expect(after.get(id), id).toBe(before.get(id));
+    expect(overlaps(once)).toBe(0);
+    const twice = tidyLayout(once);
+    for (const spot of twice) {
+      const at = once.find((item) => item.id === spot.id)!;
+      expect({ id: spot.id, x: at.x, y: at.y }).toEqual(spot);
+    }
+  });
+});
+
 describe("tidyLayout pada posisi kasar acak (sudut di dalam sektor)", () => {
   const DIRS: Dir[] = ["right", "left", "down", "up"];
 
